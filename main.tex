@@ -1,0 +1,46 @@
+% !TeX program = pdflatex
+\documentclass[a4paper,12pt]{article}
+\input{preamble}
+\input{info}
+
+\begin{document}
+% Bìa và trang thông tin nhóm không đánh số.
+\pagenumbering{gobble}
+\input{sections/00-cover}
+\clearpage
+\input{sections/01-group}
+
+% Mục lục bắt đầu từ trang 1 như mẫu cũ.
+\clearpage
+\pagenumbering{arabic}
+\tableofcontents
+\clearpage
+
+% Các phần nội dung nối tiếp nhau như mẫu báo cáo trước.
+\input{sections/02-introduction}
+\clearpage
+
+\input{sections/03-requirements}
+\clearpage
+
+\input{sections/04-system-design}
+\clearpage
+
+\input{sections/05-implementation}
+\clearpage
+
+\input{sections/06-testing-results}
+\clearpage
+
+\input{sections/07-evaluation}
+\clearpage
+
+\input{sections/08-conclusion}
+\clearpage
+
+\input{sections/09-team-assignment}
+\clearpage
+
+\clearpage
+\input{sections/10-references}
+\end{document}

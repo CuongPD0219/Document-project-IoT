@@ -1,0 +1,10 @@
+% !TeX root = ../main.tex
+% Khi chưa có tài liệu thật, chỉ hiển thị tiêu đề trống.
+\phantomsection
+\addcontentsline{toc}{section}{Tài liệu tham khảo}
+\ifusereferences
+  \bibliographystyle{IEEEtran}
+  \bibliography{references}
+\else
+  \section*{Tài liệu tham khảo}
+\fi

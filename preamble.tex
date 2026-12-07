@@ -1,0 +1,50 @@
+% Cấu hình trình bày, dựa trên báo cáo PDF tham chiếu.
+\usepackage{cmap}
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[vietnamese]{babel}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{array,tabularx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{listings}
+\lstset{
+  basicstyle=\small\ttfamily,
+  frame=single,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  numbers=left,
+  numberstyle=\tiny,
+  numbersep=8pt,
+  captionpos=b
+}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{images/}}
+
+\pagestyle{plain}
+\setcounter{tocdepth}{2}
+\setcounter{secnumdepth}{3}
+\captionsetup{labelsep=colon,font=normalsize}
+\captionsetup[subfigure]{font=small,labelformat=parens}
+\addto\captionsvietnamese{%
+  \renewcommand{\contentsname}{Mục lục}%
+  \renewcommand{\refname}{Tài liệu tham khảo}%
+  \renewcommand{\figurename}{Hình}%
+  \renewcommand{\tablename}{Bảng}%
+}
+
+% Chèn hình nếu có file; nếu chưa có, hiển thị khung giữ chỗ.
+% #1: tên file trong images/; #2: nội dung khung giữ chỗ.
+\newcommand{\reportfigure}[2]{%
+  \IfFileExists{images/#1}{%
+    \includegraphics[width=\linewidth,height=5cm,keepaspectratio]{images/#1}%
+  }{%
+    \fbox{\parbox[c][4.5cm][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+      \centering #2\\[5pt]\small\texttt{#1}}}%
+  }%
+}
