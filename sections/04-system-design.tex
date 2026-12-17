@@ -21,5 +21,94 @@ Trình bày tổng quan về giao thức
 % TODO: Giao thức, định dạng bản tin và phương thức trao đổi dữ liệu.
 
 \subsection{Cơ sở dữ liệu}
-Lược đồ CSDL
-% TODO: Mô hình dữ liệu, sơ đồ và cấu trúc lưu trữ.
+\subsubsection{Sơ đồ cơ sở dữ liệu}
+
+Cơ sở dữ liệu của hệ thống bao gồm ba bảng chính:
+\texttt{parking\_history}, \texttt{parking\_session} và
+\texttt{parking\_spot}. Sơ đồ cơ sở dữ liệu được thể hiện
+trong \autoref{fig:database}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/database-diagram.png}
+    \caption{Sơ đồ cơ sở dữ liệu}
+    \label{fig:database}
+\end{figure}
+
+\subsubsection{Parking Session}
+Bảng Parking Session dùng để lưu những xe nào hiện tại đang ở trong bãi đỗ xe. Mỗi cột trong bảng tương ứng là một xe ở trong bãi với các trường như sau:
+\begin{table}[H]
+\centering
+\caption{Các trường trong bảng Parking Session}
+    \begin{tabular}{|c|l|l|l|}
+        \hline
+        \multicolumn{1}{|c|}{STT} &
+        \multicolumn{1}{c|}{Tên trường} &
+        \multicolumn{1}{c|}{Mô tả} &
+        \multicolumn{1}{c|}{Ràng buộc}\\
+        \hline
+        1 & \texttt{license\_plate} & Biển số xe & Primary Key \\
+        \hline
+        2 & \texttt{card\_id} & Id của thẻ từ mà xe quẹt khi vào bãi & Not Null, Unique \\
+        \hline
+        3 & \texttt{in\_time} & Thời gian xe vào bãi & Not Null \\
+        \hline
+    \end{tabular}   
+\end{table}
+
+Sử dụng biển số xe (\texttt{license\_plate})  làm khóa chính, chỉ cho phép một biển số xe được phép có mặt ở trong bãi tại một thời điểm.Id của thẻ từ (\texttt{card\_id}) thì có ràng buộc not null vì phải quẹt thẻ mới được vào bãi và unique vì mỗi thẻ chỉ được dùng một lần tránh trường hợp dùng 1 thẻ để cho 2 xe vào.
+
+\subsubsection{Parking Spot}
+
+Bảng Parking Spot dùng để lưu trữ thông tin các vị trí đỗ xe trong bãi. Mỗi bản ghi tương ứng với một vị trí đỗ xe, bao gồm các trường như sau:
+
+\begin{table}[H]
+    \centering
+    \caption{Các trường trong bảng Parking Spot}
+    \label{tab:parking-spot}
+    \begin{tabular}{|c|l|l|l|}
+        \hline
+        \multicolumn{1}{|c|}{STT} &
+        \multicolumn{1}{c|}{Tên trường} &
+        \multicolumn{1}{c|}{Mô tả} &
+        \multicolumn{1}{c|}{Ràng buộc}\\
+        \hline
+        1 & \texttt{id} & ID của vị trí đỗ xe & Primary Key \\
+        \hline
+        2 & \texttt{state} & Trạng thái của vị trí đỗ xe & Not Null \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Sử dụng ID (\texttt{id}) làm khóa chính để định danh duy nhất từng vị trí đỗ xe trong bãi. Trường này có kiểu dữ liệu varchar(4), cho phép lưu mã định danh của vị trí, chẳng hạn như A1, A2. Trường trạng thái (\texttt{state}) có kiểu dữ liệu tinyint, dùng để lưu trạng thái hiện tại của vị trí đỗ xe. Trường này có ràng buộc Not Null nhằm đảm bảo mỗi vị trí đỗ xe luôn có thông tin trạng thái.
+
+\subsubsection{Parking History}
+
+Bảng Parking History dùng để lưu trữ lịch sử hoạt động của các xe khi ra vào bãi đỗ xe. Mỗi bản ghi tương ứng với một sự kiện xe vào hoặc ra khỏi bãi, bao gồm các trường như sau:
+
+\begin{table}[H]
+    \centering
+    \caption{Các trường trong bảng Parking History}
+    \label{tab:parking-history}
+    \begin{tabular}{|c|l|l|l|}
+        \hline
+        \multicolumn{1}{|c|}{STT} &
+        \multicolumn{1}{c|}{Tên trường} &
+        \multicolumn{1}{c|}{Mô tả} &
+        \multicolumn{1}{c|}{Ràng buộc}\\
+        \hline
+        1 & \texttt{id} & ID của bản ghi lịch sử & Primary Key \\
+        \hline
+        2 & \texttt{card\_id} & ID của thẻ từ được sử dụng & Not Null \\
+        \hline
+        3 & \texttt{license\_plate} & Biển số xe & Not Null \\
+        \hline
+        4 & \texttt{state} & Trạng thái xe vào hoặc ra khỏi bãi & Not Null \\
+        \hline
+        5 & \texttt{time} & Thời điểm xảy ra sự kiện & Not Null \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Sử dụng ID (\texttt{id}) làm khóa chính để phân biệt từng bản ghi lịch sử, đảm bảo mỗi sự kiện ra vào bãi đều có một định danh riêng. Thông tin thẻ từ (\texttt{card\_id}) và biển số xe (\texttt{license\_plate}) được lưu lại để xác định xe và thẻ từ tương ứng với sự kiện. Trường trạng thái (\texttt{state}) có kiểu dữ liệu enum với hai giá trị IN và OUT, tương ứng với sự kiện xe đi vào và đi ra khỏi bãi. Cuối cùng, trường thời gian (\texttt{time}) lưu lại thời điểm xảy ra sự kiện, phục vụ cho việc tra cứu và thống kê lịch sử ra vào bãi.
+
