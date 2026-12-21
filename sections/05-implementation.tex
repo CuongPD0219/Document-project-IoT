@@ -10,14 +10,436 @@
 % \end{lstlisting}
 
 \subsection{Xây dựng backend}
-Bảng danh mục điểm cuối API
-% TODO: Mô tả quá trình triển khai backend, API và xử lý dữ liệu.
+
+\subsubsection{Kiến trúc tổng quan}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/server-architecture.png}
+    \caption{Sơ đồ kiến trúc server}
+    \label{fig:server-architecture}
+\end{figure}
+
+Sơ đồ kiến trúc của server gồm các thành phần như \autoref{fig:server-architecture} với chức năng chính của từng phần như sau:
+\begin{itemize}
+    \item Router: Định tuyến request, gọi tới service và web socket để xử lý và trả về response cho client.
+    \item Service: Xử lý logic nghiệp vụ liên quan tới bãi đỗ xe. Ví dụ: Kiểm tra xem liệu 1 thẻ có được dùng cho 2 xe khác nhau không ?
+    \item WebSocket: Truyền dữ liệu realtime tới frontend.
+    \item Repository: Lớp interface của các bảng để thao tác với cơ sở dữ liệu.
+    \item Recognition: Thực hiện quá trình nhận diện biển số xe.
+    \item License plate detection model: Mô hình để dò tìm biển số trong ảnh.
+    \item OCR model: Mô hình để đọc giá trị biển số.
+\end{itemize}
+
+\subsubsection{Luồng nghiệp vụ chính}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/car-in-sequence.drawio.png}
+    \caption{Sơ đồ luồng nghiệp vụ khi xe đi vào bãi đỗ xe}
+    \label{fig:car-in-sequence}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/car-out-sequence.drawio.png}
+    \caption{Sơ đồ luồng nghiệp vụ khi xe đi ra khỏi bãi đỗ xe}
+    \label{fig:car-out-sequence}
+\end{figure}
+
+\subsubsection{Công nghệ sử dụng}
+Backend được xây dựng trên nền Python cùng các thư viện mã nguồn mở, chia theo
+từng nhóm chức năng như trong Bảng~\ref{tab:backend-technologies}.
+
+\begin{table}[H]
+    \centering
+    \caption{Các công nghệ sử dụng trong backend}
+    \label{tab:backend-technologies}
+    \begin{tabularx}{\textwidth}{|p{3.1cm}|p{3.9cm}|X|}
+        \hline
+        \textbf{Thành phần} & \textbf{Công nghệ} & \textbf{Vai trò} \\
+        \hline
+        Ngôn ngữ lập trình & Python 3.12 & Ngôn ngữ chính của toàn bộ server. \\
+        \hline
+        Web framework & FastAPI + Uvicorn & Xây dựng REST API và WebSocket trên nền ASGI; tự sinh tài liệu OpenAPI. \\
+        \hline
+        Kiểm tra và tuần tự hóa dữ liệu & Pydantic & Định nghĩa schema request/response, chuẩn hóa định dạng JSON trả về. \\
+        \hline
+        Cơ sở dữ liệu & MySQL 8.4 & Lưu phiên đỗ đang mở, lịch sử vào/ra và trạng thái vị trí đỗ. \\
+        \hline
+        Truy cập cơ sở dữ liệu & mysql-connector-python (connection pool) & Cài đặt repository pattern, dùng pool 5 kết nối, commit/rollback tường minh. \\
+        \hline
+        Nhận diện biển số & YOLOv8 (Ultralytics) & Dò vị trí biển số trong ảnh chụp từ ESP32. \\
+        \hline
+        Nhận dạng ký tự (OCR) & PaddleOCR, PaddlePaddle & Đọc chuỗi ký tự trên vùng ảnh biển số đã cắt. \\
+        \hline
+        Xử lý ảnh & Pillow (PIL), NumPy & Mở ảnh từ byte, cắt theo bounding box, chuyển sang mảng cho model. \\
+        \hline
+        Giao tiếp thời gian thực & WebSocket (Starlette) + asyncio & Đẩy sự kiện nhận diện cho frontend; giữ request chờ admin xác nhận bằng \texttt{asyncio.Future}. \\
+        \hline
+        Cấu hình & PyYAML + python-dotenv & Đọc \texttt{config.yaml} và biến môi trường từ \texttt{.env}. \\
+        \hline
+        Ghi log & module \texttt{logging} + \texttt{logging.ini} & Ghi log ra \texttt{app.log} theo định dạng và mức log cấu hình. \\
+        \hline
+        Đóng gói và triển khai & Docker, Docker Compose & Đóng gói backend và MySQL thành container, nối qua network bridge, dùng volume cho dữ liệu. \\
+        \hline
+        Tài liệu API & OpenAPI/Swagger (tích hợp FastAPI) & Cung cấp Swagger UI tại \texttt{/docs} và spec tại \texttt{/openapi.json}. \\
+        \hline
+        Chia sẻ tài nguyên & CORSMiddleware & Cho phép frontend ở \texttt{localhost:5173} và \texttt{localhost:4173} gọi API. \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+Với model detect biển số, do không có weight cho biển số xe của Việt Nam còn weight cho biển số xe của nước khác dùng cho detect biển số ở Việt Nam không chuẩn do hình dạng và cấu trúc khác nhau. Do đó phải thực hiện train lại model dựa trên dataset biển số xe của Việt Nam.
+
+\subsubsection{Danh mục API}
+Mọi endpoint đều trả về JSON gồm hai trường \texttt{code} và \texttt{data}
+(trường \texttt{data} bị lược bỏ khi rỗng). Khi xảy ra lỗi, HTTP status tương ứng
+với mã lỗi. Các endpoint nhận ảnh đọc \textbf{raw binary} từ request body (ví dụ
+\texttt{Content-Type: image/jpeg}), không dùng \texttt{multipart/form-data};
+tham số \texttt{card\_id} được truyền qua query string.
+
+\paragraph{Xe vào bãi đỗ xe}
+\begin{itemize}
+    \item Endpoint: \texttt{/sessions/in}
+    \item Method: POST
+    \item Mô tả: Nhận diện biển số từ ảnh, kiểm tra thẻ/biển số, gửi sự kiện\newline
+    \texttt{PENDING\_CONFIRMATION} cho admin qua WebSocket và giữ request lại chờ
+    xác nhận; chỉ khi admin đồng ý mới tạo phiên đỗ và ghi lịch sử \texttt{IN}.
+    \item Tham số:
+    \begin{itemize}
+        \item \texttt{card\_id} (query, bắt buộc): ID thẻ gửi xe.
+        \item Body: ảnh biển số dạng raw binary (\texttt{image/jpeg}).
+    \end{itemize}
+    \item Kết quả:
+    \begin{itemize}
+        \item \texttt{SUCCESS} (200): Tạo phiên đỗ và ghi lịch sử \texttt{IN} thành công.
+        \item \texttt{BODY\_NOT\_FOUND} (404): Request body rỗng.
+        \item \texttt{LICENSE\_PLATE\_NOT\_RECOGNIZED} (403): Không dò được biển số hoặc chuỗi đọc được không dài 6--9 ký tự.
+        \item \texttt{CARD\_ID\_EXISTS} (409): Thẻ đã có xe trong bãi.
+        \item \texttt{LICENSE\_PLATE\_EXISTS} (409): Biển số đã có xe trong bãi.
+        \item \texttt{ADMIN\_NOT\_CONNECTED} (503): Không có frontend/admin nào đang kết nối WebSocket.
+        \item \texttt{ADMIN\_REJECTED} (403): Admin từ chối cho xe vào.
+        \item \texttt{CONFIRMATION\_TIMEOUT} (408): Admin không phản hồi trong thời gian chờ (mặc định 60 giây).
+        \item \texttt{SERVER\_ERROR} (500): Lỗi không mong đợi (ví dụ ảnh hỏng, không giải mã được).
+        \item 422: Thiếu tham số \texttt{card\_id} (lỗi validate của FastAPI).
+    \end{itemize}
+\end{itemize}
+
+\paragraph{Xe ra khỏi bãi đỗ xe}
+\begin{itemize}
+    \item Endpoint: \texttt{/sessions/out}
+    \item Method: POST
+    \item Mô tả: Nhận diện biển số, tìm phiên đỗ đang mở theo \texttt{card\_id},
+    so khớp biển số với biển đã đăng ký; nếu khớp thì xóa phiên đỗ và ghi lịch sử
+    \texttt{OUT}. Kết quả được gửi cho frontend qua WebSocket.
+    \item Tham số:
+    \begin{itemize}
+        \item \texttt{card\_id} (query, bắt buộc): ID thẻ gửi xe.
+        \item Body: ảnh biển số dạng raw binary (\texttt{image/jpeg}).
+    \end{itemize}
+    \item Kết quả:
+    \begin{itemize}
+        \item \texttt{SUCCESS} (200): Xóa phiên đỗ và ghi lịch sử \texttt{OUT} thành công.
+        \item \texttt{BODY\_NOT\_FOUND} (404): Request body rỗng.
+        \item \texttt{LICENSE\_PLATE\_NOT\_RECOGNIZED} (403): Không dò được biển số hoặc chuỗi đọc được không dài 6--9 ký tự.
+        \item \texttt{CARD\_NOT\_FOUND} (404): Không có phiên đỗ đang mở với \texttt{card\_id}.
+        \item \texttt{LICENSE\_PLATE\_NOT\_MATCH} (403): Biển số nhận diện được không khớp với biển số đã đăng ký của thẻ (sự kiện WebSocket kèm thêm\newline \texttt{registered\_license\_plate} để admin đối chiếu).
+        \item \texttt{SERVER\_ERROR} (500): Lỗi không mong đợi (ví dụ ảnh hỏng, không giải mã được).
+        \item 422: Thiếu tham số \texttt{card\_id} (lỗi validate của FastAPI).
+    \end{itemize}
+\end{itemize}
+
+\paragraph{Danh sách xe đang đỗ}
+\begin{itemize}
+    \item Endpoint: \texttt{/sessions}
+    \item Method: GET
+    \item Mô tả: Lấy danh sách toàn bộ phiên đỗ đang mở (xe còn trong bãi). Không phân trang.
+    \item Tham số: Không có.
+    \item Kết quả:
+    \begin{itemize}
+        \item \texttt{SUCCESS} (200): Trả về \texttt{data} là mảng phiên đỗ, mỗi phần tử gồm \texttt{card\_id}, \texttt{license\_plate}, \texttt{in\_time}.
+        \item \texttt{SERVER\_ERROR} (500): Lỗi không mong đợi phía server.
+    \end{itemize}
+\end{itemize}
+
+\paragraph{Danh sách vị trí đỗ}
+\begin{itemize}
+    \item Endpoint: \texttt{/spots}
+    \item Method: GET
+    \item Mô tả: Lấy toàn bộ vị trí đỗ (16 vị trí từ \texttt{A1} đến \texttt{D4}). Không phân trang.
+    \item Tham số: Không có.
+    \item Kết quả:
+    \begin{itemize}
+        \item \texttt{SUCCESS} (200): Trả về \texttt{data} là mảng vị trí, mỗi phần tử gồm \texttt{id} và \texttt{state} (\texttt{0}: trống, \texttt{1}: có xe).
+        \item \texttt{SERVER\_ERROR} (500): Lỗi không mong đợi phía server.
+    \end{itemize}
+\end{itemize}
+
+\paragraph{Đánh dấu vị trí có xe}
+\begin{itemize}
+    \item Endpoint: \texttt{/spots/\{id\}/in}
+    \item Method: POST
+    \item Mô tả: Cập nhật vị trí đỗ sang trạng thái có xe (\texttt{state = 1}) và
+    broadcast trạng thái mới cho frontend qua WebSocket.
+    \item Tham số:
+    \begin{itemize}
+        \item \texttt{id} (path, bắt buộc): ID vị trí đỗ, ví dụ \texttt{A1}.
+    \end{itemize}
+    \item Kết quả:
+    \begin{itemize}
+        \item \texttt{SUCCESS} (200): Cập nhật thành công. Nếu \texttt{id} không tồn tại, API vẫn trả \texttt{SUCCESS} nhưng không có dòng nào bị thay đổi.
+        \item \texttt{SERVER\_ERROR} (500): Lỗi không mong đợi phía server.
+    \end{itemize}
+\end{itemize}
+
+\paragraph{Đánh dấu vị trí trống}
+\begin{itemize}
+    \item Endpoint: \texttt{/spots/\{id\}/out}
+    \item Method: POST
+    \item Mô tả: Cập nhật vị trí đỗ sang trạng thái trống (\texttt{state = 0}) và
+    broadcast trạng thái mới cho frontend qua WebSocket.
+    \item Tham số:
+    \begin{itemize}
+        \item \texttt{id} (path, bắt buộc): ID vị trí đỗ, ví dụ \texttt{A1}.
+    \end{itemize}
+    \item Kết quả:
+    \begin{itemize}
+        \item \texttt{SUCCESS} (200): Cập nhật thành công. Nếu \texttt{id} không tồn tại, API vẫn trả \texttt{SUCCESS} nhưng không có dòng nào bị thay đổi.
+        \item \texttt{SERVER\_ERROR} (500): Lỗi không mong đợi phía server.
+    \end{itemize}
+\end{itemize}
+
+\paragraph{Nhận diện biển số}
+\begin{itemize}
+    \item Endpoint: \texttt{/license\_plate}
+    \item Method: POST
+    \item Mô tả: Chỉ nhận diện biển số từ ảnh và broadcast kết quả cho frontend
+    qua WebSocket, \textbf{không} tạo phiên đỗ. Biển số được chuẩn hóa: chỉ giữ chữ
+    và số, chuyển về chữ thường (ví dụ \texttt{51f12345}).
+    \item Tham số:
+    \begin{itemize}
+        \item Body: ảnh biển số dạng raw binary (\texttt{image/jpeg}).
+    \end{itemize}
+    \item Kết quả:
+    \begin{itemize}
+        \item \texttt{SUCCESS} (200): Trả về \texttt{data} là chuỗi biển số đã chuẩn hóa.
+        \item \texttt{BODY\_NOT\_FOUND} (404): Request body rỗng.
+        \item \texttt{LICENSE\_PLATE\_NOT\_RECOGNIZED} (403): Không dò được biển số hoặc chuỗi đọc được không dài 6--9 ký tự.
+        \item \texttt{SERVER\_ERROR} (500): Lỗi không mong đợi (ví dụ ảnh hỏng, không giải mã được).
+    \end{itemize}
+\end{itemize}
+
+\paragraph{Tra cứu lịch sử vào/ra}
+\begin{itemize}
+    \item Endpoint: \texttt{/history}
+    \item Method: GET
+    \item Mô tả: Tra cứu lịch sử gửi xe theo khoảng thời gian và trạng thái, sắp
+    xếp mới nhất trước (theo \texttt{time} giảm dần, sau đó \texttt{id} giảm dần).
+    \item Tham số:
+    \begin{itemize}
+        \item \texttt{start} (query, tùy chọn): Thời điểm bắt đầu, định dạng ISO 8601; mặc định \texttt{2026-01-01T00:00:00}.
+        \item \texttt{end} (query, tùy chọn): Thời điểm kết thúc, định dạng ISO 8601; mặc định là thời điểm hiện tại.
+        \item \texttt{state} (query, tùy chọn): \texttt{IN} hoặc \texttt{OUT}; giá trị khác sẽ bị bỏ qua và trả về cả hai trạng thái.
+    \end{itemize}
+    \item Kết quả:
+    \begin{itemize}
+        \item \texttt{SUCCESS} (200): Trả về \texttt{data} là mảng lịch sử, mỗi phần tử gồm \texttt{id}, \texttt{card\_id}, \texttt{license\_plate}, \texttt{state}, \texttt{time}.
+        \item 422: Tham số \texttt{start}/\texttt{end} không đúng định dạng datetime (lỗi validate của FastAPI).
+        \item \texttt{SERVER\_ERROR} (500): Lỗi không mong đợi phía server.
+    \end{itemize}
+\end{itemize}
+
+\paragraph{WebSocket nhận diện biển số}
+\begin{itemize}
+    \item Endpoint: \texttt{/ws/license\_plate}
+    \item Method: WebSocket
+    \item Mô tả: Kênh realtime hai chiều giữa server và frontend. Server đẩy kết
+    quả nhận diện (ảnh base64, biển số, mã kết quả) và sự kiện chờ xác nhận; admin
+    gửi lại quyết định trên cùng kênh này.
+    \item Thông điệp server $\rightarrow$ frontend:
+    \begin{itemize}
+        \item \texttt{PENDING\_CONFIRMATION}: có xe chờ vào bãi, kèm
+        \texttt{image}, \texttt{license\_plate}, \texttt{event\_id},\newline
+        \texttt{requires\_confirmation = true}, \texttt{action}, \texttt{card\_id},
+        \texttt{timeout}.
+        \item \texttt{SUCCESS}: xử lý xong, kèm \texttt{requires\_confirmation = false}.
+        \item Các mã lỗi tương ứng với \texttt{/sessions/in} và \texttt{/sessions/out}:
+        \begin{itemize}
+            \item Vào bãi: \texttt{BODY\_NOT\_FOUND}, \texttt{LICENSE\_PLATE\_NOT\_RECOGNIZED},\newline
+            \texttt{CARD\_ID\_EXISTS}, \texttt{LICENSE\_PLATE\_EXISTS},\newline
+            \texttt{ADMIN\_NOT\_CONNECTED}, \texttt{ADMIN\_REJECTED}, \texttt{CONFIRMATION\_TIMEOUT}.
+            \item Ra bãi: \texttt{BODY\_NOT\_FOUND}, \texttt{LICENSE\_PLATE\_NOT\_RECOGNIZED},\newline
+            \texttt{CARD\_NOT\_FOUND}, \texttt{LICENSE\_PLATE\_NOT\_MATCH}.
+            \item Chung: \texttt{SERVER\_ERROR}.
+        \end{itemize}
+    \end{itemize}
+    \item Thông điệp frontend $\rightarrow$ server:
+    \begin{itemize}
+        \item \texttt{confirmation}: gồm \texttt{event\_id} và \texttt{approved} (boolean) để trả lời sự kiện chờ xác nhận.
+    \end{itemize}
+    \item Kết quả:
+    \begin{itemize}
+        \item Kết nối được chấp nhận và duy trì cho tới khi client ngắt kết nối.
+        \item Message không đúng định dạng (không phải JSON, sai \texttt{type}, \texttt{event\_id} không phải chuỗi, \texttt{approved} không phải boolean) bị bỏ qua và chỉ ghi log.
+    \end{itemize}
+\end{itemize}
+
+\paragraph{WebSocket trạng thái vị trí đỗ}
+\begin{itemize}
+    \item Endpoint: \texttt{/ws/spots}
+    \item Method: WebSocket
+    \item Mô tả: Kênh một chiều: server đẩy trạng thái mới của vị trí đỗ mỗi khi
+    có thay đổi qua \texttt{/spots/\{id\}/in} hoặc \texttt{/spots/\{id\}/out}.
+    \item Thông điệp server $\rightarrow$ frontend: đối tượng gồm \texttt{id} (ID vị trí) và \texttt{state} (\texttt{0}: trống, \texttt{1}: có xe).
+    \item Kết quả:
+    \begin{itemize}
+        \item Kết nối được chấp nhận và duy trì cho tới khi client ngắt kết nối.
+        \item Dữ liệu client gửi lên (nếu có) được bỏ qua; kênh này chỉ dùng để phát trạng thái.
+    \end{itemize}
+\end{itemize}
 
 \subsection{Xây dựng giao diện}
-% TODO: Mô tả quá trình xây dựng giao diện.
-% \begin{figure}[H]
-%   \centering
-%   \reportfigure{interface.png}{Ảnh chụp màn hình giao diện}
-%   \caption{Giao diện hệ thống}
-%   \label{fig:interface}
-% \end{figure}
+\subsubsection{Cấu trúc và công nghệ giao diện}
+Giao diện được xây dựng dưới dạng ứng dụng web đơn trang (SPA): toàn bộ màn
+hình nằm trong cùng một trang HTML, việc chuyển tab chỉ cập nhật trạng thái
+trong bộ nhớ mà không tải lại trang. Các công nghệ sử dụng được tổng hợp trong
+Bảng~\ref{tab:frontend-technologies}.
+
+\begin{table}[H]
+    \centering
+    \caption{Các công nghệ sử dụng trong giao diện}
+    \label{tab:frontend-technologies}
+    \begin{tabularx}{\textwidth}{|p{3.3cm}|p{3.7cm}|X|}
+        \hline
+        \textbf{Thành phần} & \textbf{Công nghệ} & \textbf{Vai trò} \\
+        \hline
+        Ngôn ngữ & TypeScript & Định nghĩa kiểu dữ liệu cho API và sự kiện WebSocket, phát hiện lỗi khi biên dịch. \\
+        \hline
+        Thư viện giao diện & React 19 & Quản lý trạng thái và cập nhật giao diện theo hướng thành phần. \\
+        \hline
+        Công cụ build & Vite & Máy chủ phát triển, đóng gói và tối ưu tài nguyên. \\
+        \hline
+        Gọi API & Fetch API & Gửi các yêu cầu HTTP tới server trong \texttt{api.ts}. \\
+        \hline
+        Realtime & WebSocket API & Kết nối tới \texttt{/ws/license\_plate} và \texttt{/ws/spots} qua hook tự kết nối lại. \\
+        \hline
+        Trình bày & CSS thuần (\texttt{App.css}) & Bố cục dạng lưới, màu trạng thái và giao diện responsive. \\
+        \hline
+        Kiểm thử & Vitest & Kiểm thử đơn vị cho lớp gọi API (\texttt{api.test.ts}). \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+Mã nguồn giao diện được tổ chức thành bốn tệp chính:
+\begin{itemize}
+    \item \texttt{main.tsx}: khởi tạo React và gắn thành phần \texttt{App} vào trang.
+    \item \texttt{App.tsx}: chứa toàn bộ trạng thái, các hiệu ứng lấy dữ liệu, hook WebSocket và bốn màn hình chức năng.
+    \item \texttt{api.ts}: khai báo kiểu dữ liệu, dựng URL (HTTP và WebSocket) từ biến môi trường \texttt{VITE\_API\_URL}, mặc định \texttt{http://localhost:5000}; hàm \texttt{request} coi phản hồi thành công khi HTTP hợp lệ và \texttt{code = SUCCESS}, ngược lại ném lỗi kèm mã \texttt{code} để hiển thị.
+    \item \texttt{App.css}: định dạng bố cục, các thẻ thống kê, bảng dữ liệu, màu trạng thái; có breakpoint tại 760px cho màn hình nhỏ.
+\end{itemize}
+
+Bố cục chung gồm ba vùng: thanh tiêu đề hiển thị thương hiệu \textit{Parkly} và
+đèn trạng thái kết nối WebSocket; thanh điều hướng bốn mục \textit{Tổng quan},
+\textit{Vị trí đỗ}, \textit{Xe trong bãi}, \textit{Lịch sử}; và vùng nội dung thay
+đổi theo mục đang chọn. Bảng~\ref{tab:screen-data} tóm tắt nguồn dữ liệu của
+từng màn hình.
+
+\begin{table}[H]
+    \centering
+    \caption{Nguồn dữ liệu của các màn hình}
+    \label{tab:screen-data}
+    \begin{tabularx}{\textwidth}{|p{3.3cm}|p{3.4cm}|p{4.15cm}|X|}
+        \hline
+        \textbf{Màn hình} & \textbf{Dữ liệu ban đầu} & \textbf{Realtime} & \textbf{Chức năng chính} \\
+        \hline
+        Tổng quan & --- & \texttt{/ws/license\_plate} & Xem ảnh, kết quả OCR và xác nhận/từ chối xe vào. \\
+        \hline
+        Vị trí đỗ & \texttt{GET /spots} & \texttt{/ws/spots} & Thống kê, lọc và theo dõi trạng thái từng vị trí. \\
+        \hline
+        Xe trong bãi & \texttt{GET /sessions} & --- & Liệt kê các phiên đỗ đang mở. \\
+        \hline
+        Lịch sử & \texttt{GET /history} & --- & Lọc theo thời gian, trạng thái và xem toàn bộ lịch sử. \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+\subsubsection{Các màn hình chức năng}
+\paragraph{Tổng quan (hoạt động hiện tại)}
+Đây là màn hình mặc định, nhận dữ liệu trực tiếp từ kênh \texttt{/ws/license\_plate}.
+Khi có sự kiện mới, màn hình hiển thị:
+\begin{itemize}
+    \item Ảnh gửi từ ESP32 (dạng base64) ở cột bên trái; khi chưa có dữ liệu, cột này hiện thông báo đang chờ.
+    \item Kết quả nhận diện ở cột bên phải: chuỗi biển số in hoa, thông điệp tiếng Việt tương ứng với mã \texttt{code} (ví dụ \texttt{LICENSE\_PLATE\_NOT\_RECOGNIZED} hiển thị ``Không nhận diện được biển số xe''), thời gian nhận, mã thẻ và hành động (\textit{Xe vào}/\textit{Xe ra}).
+    \item Nếu sự kiện là xe vào đang chờ xác nhận (\texttt{requires\_confirmation = true}), giao diện tự chuyển về màn hình Tổng quan và hiện hai nút \textit{Từ chối}/\textit{Xác nhận}. Khi admin bấm, frontend gửi thông điệp \texttt{confirmation} kèm \texttt{event\_id} và cờ \texttt{approved}; trong lúc chờ phản hồi, hai nút bị vô hiệu hóa và nút Xác nhận đổi sang ``Đang xử lý...''.
+    \item Với lỗi \texttt{LICENSE\_PLATE\_NOT\_MATCH} (xe ra khai báo biển không khớp), màn hình hiện thêm khung ``Biển số không khớp'' so sánh biển số đã đăng ký của thẻ với biển số camera nhận diện được.
+    \item Khi nhận sự kiện kết quả (\texttt{requires\_confirmation = false}), nút \textit{OK} xuất hiện để xóa kết quả hiện tại khỏi màn hình.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/interface-live.png}
+    \caption{Màn hình tổng quan theo dõi nhận diện và xác nhận xe vào}
+    \label{fig:interface-live}
+\end{figure}
+
+\paragraph{Vị trí đỗ}
+Màn hình gọi \texttt{GET /spots} khi được mở và cập nhật liên tục từ kênh
+\texttt{/ws/spots}. Các thành phần chính:
+\begin{itemize}
+    \item Ba thẻ thống kê: tổng số vị trí, số vị trí còn trống (\texttt{state = 0}) và số vị trí đã có xe (\texttt{state = 1}).
+    \item Bộ lọc theo trạng thái \textit{Tất cả}, \textit{Còn trống}, \textit{Đã có xe}, kèm số lượng tương ứng trên từng nút.
+    \item Lưới thẻ vị trí (A1--D4) sắp xếp theo thứ tự tự nhiên; mỗi thẻ hiển thị mã vị trí và nhãn màu \textit{CÒN TRỐNG}/\textit{ĐÃ CÓ XE}. Khi một vị trí vừa thay đổi qua WebSocket, thẻ tương ứng được đánh dấu và thanh công cụ ghi nhận ``Cập nhật: <mã vị trí> vào/ra lúc <giờ>''.
+    \item Nút \textit{Làm mới}, chỉ báo trạng thái kết nối của kênh WebSocket và các trạng thái đang tải, rỗng, lỗi.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/interface-spot.png}
+    \caption{Màn hình Vị trí đỗ với thống kê, bộ lọc và lưới vị trí}
+    \label{fig:interface-spots}
+\end{figure}
+
+\paragraph{Xe trong bãi}
+Màn hình gọi \texttt{GET /sessions} khi được mở, hiển thị số phương tiện đang có
+phiên đỗ và bảng gồm các cột \textit{Biển số}, \textit{Mã thẻ}, \textit{Thời gian
+vào}. Biển số được định dạng thành nhãn nổi bật, thời gian chuyển sang dạng ngày
+giờ theo tiêu chuẩn Việt Nam; khi chưa có xe, màn hình hiện thông báo ``Hiện
+không có xe trong bãi''. Màn hình có nút \textit{Làm mới}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/interface-sessions.png}
+    \caption{Màn hình Xe trong bãi}
+    \label{fig:interface-sessions}
+\end{figure}
+
+\paragraph{Lịch sử vào ra}
+Màn hình gọi \texttt{GET /history} kèm các tham số lọc tùy chọn và hiển thị bảng
+gồm \textit{Thời gian}, \textit{Biển số}, \textit{Mã thẻ}, \textit{Sự kiện}; sự
+kiện được tô màu theo nhãn \textit{XE VÀO} (\texttt{IN}) hoặc \textit{XE RA}
+(\texttt{OUT}). Khu vực lọc gồm hai ô chọn thời gian (\texttt{datetime-local}),
+một ô chọn trạng thái và hai nút \textit{Áp dụng lọc}/\textit{Xóa lọc}. Trước khi
+gửi yêu cầu, giao diện kiểm tra nếu thời gian bắt đầu lớn hơn thời gian kết thúc
+thì hiển thị lỗi và không gọi API. Kết quả được sắp xếp mới nhất trước ở phía
+client theo thời gian giảm dần, cùng thời điểm thì theo \texttt{id} giảm dần.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/interface-history.png}
+    \caption{Màn hình Lịch sử vào ra với bộ lọc thời gian và trạng thái}
+    \label{fig:interface-history}
+\end{figure}
+
+\subsubsection{Xử lý dữ liệu thời gian thực}
+Frontend mở hai kết nối WebSocket độc lập thông qua hook
+\texttt{useReconnectingWebSocket}:
+\begin{itemize}
+    \item \texttt{/ws/license\_plate}: kênh hai chiều; nhận sự kiện nhận diện và gửi lại quyết định xác nhận của admin.
+    \item \texttt{/ws/spots}: kênh một chiều; nhận cập nhật trạng thái từng vị trí đỗ.
+\end{itemize}
+Hook tự động kết nối lại sau 3 giây nếu kết nối bị đóng, theo dõi ba trạng thái
+\textit{connecting}, \textit{connected}, \textit{offline} để hiển thị đèn trạng thái
+trên thanh tiêu đề và thanh công cụ màn hình Vị trí đỗ. Dữ liệu nhận vào được
+kiểm tra cấu trúc trước khi đưa vào trạng thái React; thông điệp không phải JSON
+hợp lệ sẽ chuyển kết nối sang trạng thái ngoại tuyến. Ngoài ra, lớp gọi API và
+việc chuyển đổi URL HTTP sang URL WebSocket được kiểm thử tự động bằng Vitest
+trong \texttt{api.test.ts}.
