@@ -3,10 +3,49 @@
 \label{sec:introduction}
 
 \subsection{Đặt vấn đề}
-% TODO: Bối cảnh và vấn đề cần giải quyết.
+
+Sự gia tăng nhanh chóng của phương tiện giao thông cá nhân tại các khu đô thị, tòa nhà và khuôn viên đại học đặt ra yêu cầu cao đối với công tác quản lý bãi đỗ xe. Tuy nhiên, nhiều bãi đỗ xe hiện nay vẫn vận hành thủ công bằng vé giấy hoặc chỉ sử dụng thẻ từ đơn lẻ, dẫn đến một số hạn chế rõ rệt:
+\begin{itemize}
+  \item \textbf{Ùn tắc vào giờ cao điểm:} Quy trình kiểm soát và ghi nhận thủ công kéo dài thời gian xử lý tại cổng ra/vào.
+  \item \textbf{Rủi ro về an ninh:} Việc chỉ kiểm tra thẻ từ mà không đối chiếu biển số làm tăng nguy cơ tráo thẻ hoặc thất thoát phương tiện.
+  \item \textbf{Thiếu thông tin thời gian thực:} Người quản lý khó nắm bắt tức thời tình trạng trống/có xe tại từng vị trí đỗ cũng như tra cứu lịch sử hoạt động để điều phối.
+\end{itemize}
+
+Từ thực tế trên, nhóm triển khai đề tài \textbf{Bãi đỗ xe thông minh} ứng dụng công nghệ IoT kết hợp thị giác máy tính nhằm tự động hóa quy trình kiểm soát ra/vào bằng thẻ RFID kết hợp nhận diện và đối chiếu biển số xe, giám sát vị trí đỗ tự động và theo dõi trực quan theo thời gian thực.
 
 \subsection{Mục tiêu dự án}
-% TODO: Mục tiêu tổng quát và mục tiêu cụ thể.
+
+\paragraph{Mục tiêu tổng quát.}
+Thiết kế và xây dựng mô hình hệ thống bãi đỗ xe thông minh khép kín gồm thiết bị biên, máy chủ xử lý trung tâm và giao diện giám sát trực tuyến, giúp nâng cao tính chính xác, an toàn và tự động hóa trong quản lý bãi đỗ xe với chi phí hợp lý.
+
+\paragraph{Mục tiêu cụ thể.}
+\begin{itemize}
+  \item \textbf{Kiểm soát ra/vào tự động:} Kết hợp đầu đọc thẻ RFID RC522 và camera OV7670 chụp ảnh biển số gửi về máy chủ nhận diện (YOLO và PaddleOCR); chỉ cho phép mở thanh chắn (Servo SG90) khi cặp thẻ -- biển số hợp lệ và phản hồi trạng thái qua còi báo (Active Buzzer).
+  \item \textbf{Giám sát vị trí đỗ tự động:} Sử dụng cảm biến siêu âm HC-SR04 phát hiện trạng thái trống hoặc có xe tại các ô đỗ, tự động lọc nhiễu và đồng bộ về máy chủ.
+  \item \textbf{Quản lý dữ liệu tập trung:} Xây dựng hệ thống Backend (FastAPI và MySQL) lưu trữ phiên gửi xe hiện tại, ngăn chặn các lỗi nghiệp vụ (trùng thẻ, trùng biển số, xe ra sai biển số) và ghi nhận lịch sử ra/vào.
+  \item \textbf{Giám sát thời gian thực:} Xây dựng Web Dashboard kết nối WebSocket cho phép theo dõi trực tiếp sự kiện ra/vào tại cổng, trạng thái từng ô đỗ, danh sách xe trong bãi và tra cứu lịch sử theo bộ lọc.
+\end{itemize}
 
 \subsection{Phạm vi dự án}
-% TODO: Phạm vi triển khai, giới hạn và giả định.
+
+\paragraph{Phạm vi triển khai.}
+Hệ thống được tổ chức thành ba tầng chính:
+\begin{itemize}
+  \item \textbf{Tầng thiết bị biên:} Vi điều khiển trung tâm ESP32-S3 kết nối Wi-Fi, tích hợp 2 đầu đọc RFID RC522 (phân biệt chiều vào/ra), 1 camera OV7670 dùng chung, 3 cảm biến siêu âm HC-SR04 giám sát thực tế 3 vị trí đại diện (A1, A2, A3), 1 động cơ Servo SG90 điều khiển thanh chắn và 1 còi Active Buzzer báo hiệu trạng thái.
+  \item \textbf{Tầng máy chủ và cơ sở dữ liệu:} Backend FastAPI tích hợp mô hình nhận diện biển số (YOLO và PaddleOCR), đóng gói Docker cùng cơ sở dữ liệu MySQL (khởi tạo sẵn lưới 16 vị trí từ A1 đến D4 phục vụ mở rộng quy mô).
+  \item \textbf{Tầng ứng dụng giám sát:} Web Dashboard xây dựng trên React với bốn màn hình chức năng: Tổng quan trực tiếp, Vị trí đỗ, Xe trong bãi và Lịch sử ra/vào.
+\end{itemize}
+
+\paragraph{Giới hạn hệ thống.}
+\begin{itemize}
+  \item Triển khai ở quy mô mô hình thử nghiệm với 1 cổng dùng chung camera và thanh chắn, lắp đặt cảm biến vật lý tại 3 vị trí đại diện trên tổng số 16 vị trí được thiết kế trong cơ sở dữ liệu.
+  \item Chưa tích hợp chức năng tính phí gửi xe, thanh toán trực tuyến, đặt chỗ trước hoặc ứng dụng di động dành cho người gửi xe.
+  % \item Chưa triển khai cơ chế phân quyền tài khoản, đăng nhập quản trị và mã hóa truyền thông HTTPS do hệ thống vận hành thử nghiệm trong mạng LAN nội bộ.
+\end{itemize}
+
+\paragraph{Giả định vận hành.}
+\begin{itemize}
+  \item Phương tiện đi qua cổng tuần tự từng chiếc trong điều kiện ánh sáng ổn định, biển số nằm rõ ràng trong vùng quan sát của camera OV7670.
+  \item Mỗi lượt gửi xe sử dụng thống nhất một thẻ RFID từ lúc vào đến lúc ra.
+  % \item Thiết bị ESP32-S3 và máy chủ Backend cùng kết nối trong một mạng Wi-Fi/LAN nội bộ ổn định.
+\end{itemize}

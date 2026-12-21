@@ -2,18 +2,36 @@
 \section{Phân công công việc trong nhóm}
 \label{sec:assignment}
 
-% TODO: Điền nhiệm vụ, kết quả và mức độ hoàn thành của từng thành viên.
+Công việc của nhóm được phân chia theo các khối chức năng độc lập (driver ngoại vi, firmware điều khiển trung tâm, máy chủ/giao diện, lắp ráp phần cứng và kiểm thử hệ thống). Chi tiết nhiệm vụ và mức độ hoàn thành của từng thành viên được tổng hợp trong Bảng~\ref{tab:assignment}.
+
 \begin{table}[H]
   \centering
-  \caption{Bảng phân công công việc}
+  \caption{Bảng phân công công việc trong nhóm}
   \label{tab:assignment}
-  \renewcommand{\arraystretch}{1.5}
-  \begin{tabularx}{\textwidth}{|p{2cm}|p{3.2cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}p{3cm}|}
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2cm}|>{\raggedright\arraybackslash}p{3.2cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.6cm}|}
     \hline
     \textbf{MSSV} & \textbf{Họ và tên} & \textbf{Công việc được phân công} & \textbf{Mức độ hoàn thành} \\ \hline
-    & & & \\ \hline
-    & & & \\ \hline
-    & & & \\ \hline
-    & & & \\ \hline
+    20235426 & Nguyễn Mạnh Thắng &
+    \textbullet\ Xây dựng firmware chính và logic điều khiển trung tâm trên ESP32-S3 (đa tác vụ, kết nối Wi-Fi/HTTP, luồng xử lý cổng vào/ra, tích hợp driver OV7670 và đồng bộ hệ thống).\newline
+    \textbullet\ Tham gia lắp ráp phần cứng.\newline
+    \textbullet\ Viết báo cáo Mục 1, 2, 3.1, 8 và tổng hợp tài liệu. &
+    Hoàn thành (100\%) \\ \hline
+    20235263 & Nguyễn Quốc Anh &
+    \textbullet\ Xây dựng Backend (FastAPI, tích hợp nhận diện biển số YOLO/PaddleOCR, thiết kế CSDL MySQL, đóng gói Docker) và giao diện Web Dashboard (React, WebSocket).\newline
+    \textbullet\ Viết báo cáo Mục 3.4, 4.2 và 4.3. &
+    Hoàn thành (100\%) \\ \hline
+    20235392 & Lưu Quang Nhật &
+    \textbullet\ Xây dựng thư viện driver cho module RFID RC522 (giao tiếp SPI, chống quét lặp, hỗ trợ đa đầu đọc vào/ra và tự phục hồi).\newline
+    \textbullet\ Tham gia lắp ráp phần cứng.\newline
+    \textbullet\ Viết báo cáo Mục 3.2, 3.3 và 4.1. &
+    Hoàn thành (100\%) \\ \hline
+    20235288 & Phùng Đắc Cường &
+    \textbullet\ Xây dựng thư viện driver cho module cảm biến siêu âm HC-SR04 (đo khoảng cách, lọc nhiễu, phát hiện trạng thái vị trí đỗ và quét đa cảm biến).\newline
+    \textbullet\ Thực hiện kiểm thử toàn hệ thống và đánh giá kết quả.\newline
+    \textbullet\ Viết báo cáo Mục 5, 6, 7 và Tài liệu tham khảo. &
+    Hoàn thành (100\%) \\ \hline
   \end{tabularx}
 \end{table}
+
+\noindent\textbf{Lưu ý về việc sử dụng công cụ AI hỗ trợ:} Thư viện driver cho module camera \textbf{OV7670} được xây dựng dưới sự hỗ trợ của các công cụ AI (\textbf{Gemini} và \textbf{Claude}), sau đó được nhóm kiểm tra, tinh chỉnh tham số và tích hợp trực tiếp vào firmware chính trên ESP32-S3.
