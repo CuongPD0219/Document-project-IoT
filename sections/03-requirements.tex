@@ -3,11 +3,54 @@
 \label{sec:requirements}
 
 \subsection{Đối tượng người dùng}
-% TODO: Các nhóm người dùng và nhu cầu của họ.
+
+Hệ thống phục vụ hai nhóm người dùng chính:
+\begin{itemize}
+  \item \textbf{Người gửi xe:} Quẹt thẻ RFID tại cổng vào/ra, chờ camera chụp ảnh nhận diện biển số, nhận phản hồi qua thanh chắn (Servo SG90) cùng còi báo (Active Buzzer) và đỗ xe vào ô trống.
+  \item \textbf{Nhân viên vận hành / Quản lý bãi xe:} Giám sát trực tiếp hoạt động bãi xe qua Web Dashboard (ảnh chụp, biển số, trạng thái từng lượt ra/vào; tình trạng ô đỗ; danh sách xe trong bãi; lịch sử ra/vào theo bộ lọc) và xử lý các trường hợp ngoại lệ (không đọc được biển số, sai biển số, bãi đầy).
+\end{itemize}
 
 \subsection{Các chức năng cần có}
-% TODO: Liệt kê và mô tả các yêu cầu chức năng.
 
 \subsubsection{Yêu cầu chức năng}
 
+Các yêu cầu chức năng cốt lõi của hệ thống được tổng hợp trong Bảng~\ref{tab:functional-req}.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Tổng hợp yêu cầu chức năng của hệ thống}
+  \label{tab:functional-req}
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{1.2cm}|>{\raggedright\arraybackslash}p{3.0cm}|>{\raggedright\arraybackslash}X|}
+    \hline
+    \textbf{Mã} & \textbf{Nhóm chức năng} & \textbf{Mô tả yêu cầu} \\ \hline
+    FR1 & Kiểm soát xe vào & Quẹt thẻ RFID cổng vào khi bãi còn chỗ, chụp ảnh biển số gửi máy chủ; nếu thẻ và biển số hợp lệ (không trùng phiên đang đỗ), tạo phiên mới, mở thanh chắn (Servo SG90) và phát còi xác nhận; ngược lại giữ đóng thanh chắn và phát còi cảnh báo. \\ \hline
+    FR2 & Kiểm soát xe ra & Quẹt thẻ RFID cổng ra, chụp ảnh biển số gửi máy chủ đối chiếu với phiên của thẻ; chỉ khi khớp mã thẻ và biển số mới đóng phiên, tăng chỗ trống, mở thanh chắn và phát còi xác nhận; nếu không khớp hoặc không thấy thẻ thì từ chối và cảnh báo. \\ \hline
+    FR3 & Nhận diện biển số & Phát hiện vùng biển số (YOLO) và trích xuất ký tự (PaddleOCR) từ ảnh camera OV7670, chuẩn hóa và kiểm tra độ dài hợp lệ (6--9 ký tự chữ và số) trước khi xử lý nghiệp vụ. \\ \hline
+    FR4 & Giám sát vị trí đỗ & Dùng 3 cảm biến siêu âm HC-SR04 phát hiện trạng thái trống/có xe tại 3 ô đại diện (A1, A2, A3), lọc nhiễu tránh chuyển trạng thái giả và tự đồng bộ về máy chủ (có gửi bù khi gián đoạn mạng). \\ \hline
+    FR5 & Quản lý dữ liệu tập trung & Backend (FastAPI) và MySQL lưu trạng thái vị trí đỗ (khởi tạo sẵn 16 ô A1--D4), quản lý phiên xe đang đỗ, ghi lịch sử ra/vào và đẩy sự kiện thời gian thực qua WebSocket. \\ \hline
+    FR6 & Giám sát trên Web Dashboard & Cung cấp 4 màn hình: Tổng quan trực tiếp (ảnh, biển số, trạng thái xử lý), Vị trí đỗ (trống/có xe theo thời gian thực kèm bộ lọc), Xe trong bãi (phiên đang đỗ) và Lịch sử ra/vào (lọc theo thời gian và trạng thái IN/OUT). \\ \hline
+  \end{tabularx}
+\end{table}
+
 \subsubsection{Yêu cầu phi chức năng}
+
+Các yêu cầu phi chức năng về hiệu năng, độ tin cậy và vận hành được trình bày trong Bảng~\ref{tab:nonfunctional-req}.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Tổng hợp yêu cầu phi chức năng của hệ thống}
+  \label{tab:nonfunctional-req}
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{1.2cm}|>{\raggedright\arraybackslash}p{3.0cm}|>{\raggedright\arraybackslash}X|}
+    \hline
+    \textbf{Mã} & \textbf{Tiêu chí} & \textbf{Mô tả yêu cầu} \\ \hline
+    NFR1 & Hiệu năng và độ trễ & Cập nhật trạng thái vị trí đỗ lên CSDL và Web Dashboard $\le 2\text{ s}$; tổng thời gian từ lúc quẹt thẻ đến lệnh mở thanh chắn $\le 5\text{ s}$; hiển thị sự kiện mới trên Web Dashboard qua WebSocket $\le 5\text{ s}$. \\ \hline
+    NFR2 & Độ tin cậy và chống nhiễu & Đầu đọc RFID chống quẹt đúp và giữ thẻ liên tục; cảm biến siêu âm lọc nhiễu tránh dao động quanh ngưỡng; thiết bị và giao diện tự kết nối lại Wi-Fi/WebSocket và đồng bộ bù khi mạng khôi phục. \\ \hline
+    NFR3 & Toàn vẹn dữ liệu & Không tồn tại hai phiên đang đỗ trùng mã thẻ hoặc trùng biển số; không đóng phiên khi biển số lúc ra sai khác lúc vào; mọi lượt vào/ra thành công được ghi nhận nhất quán vào lịch sử. \\ \hline
+    NFR4 & Ổn định vận hành & Firmware trên ESP32-S3 chạy đa tác vụ ổn định, không treo hay tự khởi động lại khi vận hành liên tục; Backend trả mã lỗi chuẩn với dữ liệu bất thường mà không dừng dịch vụ. \\ \hline
+    NFR5 & Triển khai và mở rộng & Đóng gói Backend và MySQL bằng Docker Compose để dễ cài đặt; cấu trúc phần mềm và CSDL (sẵn 16 ô A1--D4) cho phép mở rộng thêm cảm biến vị trí đỗ mà không phải thiết kế lại. \\ \hline
+  \end{tabularx}
+\end{table}

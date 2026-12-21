@@ -1,16 +1,30 @@
 % !TeX root = ../main.tex
-\section{Thiết kế hệ thống (tham khảo chương 5 trong tài liệu ở các dự án mẫu)}
+\section{Thiết kế hệ thống}
 \label{sec:design}
 
 \subsection{Kiến trúc tổng thể}
-% TODO: Mô tả các thành phần, luồng dữ liệu và sơ đồ kiến trúc.
-% Bỏ dấu % ở các dòng sau để chèn hình.
-% \begin{figure}[H]
-%   \centering
-%   \reportfigure{architecture.png}{Sơ đồ kiến trúc hệ thống}
-%   \caption{Kiến trúc tổng thể của hệ thống}
-%   \label{fig:architecture}
-% \end{figure}
+
+Hệ thống Bãi đỗ xe thông minh được tổ chức theo kiến trúc IoT ba tầng gồm tầng thiết bị biên, tầng máy chủ và cơ sở dữ liệu, cùng tầng ứng dụng giám sát (xem \autoref{fig:architecture}). Cách phân tầng này tách biệt rõ việc thu nhận/điều khiển tại cổng và ô đỗ khỏi tác vụ xử lý nhận diện biển số, lưu trữ dữ liệu và hiển thị trực quan.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.98\textwidth]{images/architecture.png}
+  \caption{Sơ đồ kiến trúc tổng thể của hệ thống}
+  \label{fig:architecture}
+\end{figure}
+
+\paragraph{Các thành phần chính.}
+\begin{itemize}
+  \item \textbf{Tầng thiết bị biên:} Vi điều khiển trung tâm ESP32-S3 chạy đa tác vụ FreeRTOS và kết nối Wi-Fi nội bộ; giao tiếp với 2 đầu đọc RFID RC522 (cổng vào/ra), 1 camera OV7670 dùng chung, 3 cảm biến siêu âm HC-SR04 giám sát 3 vị trí đại diện (A1, A2, A3), 1 động cơ Servo SG90 điều khiển thanh chắn và 1 còi Active Buzzer báo trạng thái.
+  \item \textbf{Tầng máy chủ và cơ sở dữ liệu:} Backend FastAPI tiếp nhận yêu cầu từ thiết bị biên, kết nối khối nhận diện biển số (YOLO phát hiện vùng biển số và PaddleOCR trích xuất ký tự), đồng bộ cơ sở dữ liệu MySQL (ba bảng \texttt{parking\_session}, \texttt{parking\_spot}, \texttt{parking\_history}) và đẩy sự kiện qua WebSocket; toàn bộ được đóng gói bằng Docker Compose.
+  \item \textbf{Tầng ứng dụng giám sát:} Web Dashboard xây dựng trên React gồm bốn màn hình chức năng (Tổng quan trực tiếp, Vị trí đỗ, Xe trong bãi và Lịch sử ra/vào), kết hợp REST API để truy vấn/lọc dữ liệu và WebSocket để cập nhật trạng thái theo thời gian thực.
+\end{itemize}
+
+\paragraph{Luồng dữ liệu tổng quan.}
+\begin{itemize}
+  \item \textbf{Luồng kiểm soát xe ra/vào:} Khi người dùng quẹt thẻ tại đầu đọc RC522 (IN hoặc OUT), ESP32-S3 chụp ảnh từ camera OV7670 và gửi ảnh JPEG kèm mã thẻ qua HTTP lên Backend FastAPI. Máy chủ chạy YOLO và PaddleOCR để nhận diện biển số, kiểm tra điều kiện nghiệp vụ và cập nhật cơ sở dữ liệu MySQL, sau đó trả mã kết quả về ESP32-S3 để điều khiển thanh chắn (Servo SG90) cùng còi báo (Active Buzzer), đồng thời đẩy sự kiện kèm ảnh qua WebSocket lên Web Dashboard.
+  \item \textbf{Luồng giám sát vị trí đỗ:} Ba cảm biến siêu âm HC-SR04 tại các vị trí A1, A2, A3 quét tuần hoàn kèm bộ lọc chống nhiễu. Khi có thay đổi trạng thái trống/có xe, ESP32-S3 gửi yêu cầu HTTP cập nhật lên Backend (có cơ chế lưu hàng đợi gửi bù khi mất mạng); máy chủ ghi nhận vào bảng \texttt{parking\_spot} và phát sự kiện WebSocket cập nhật trực tiếp bản đồ vị trí đỗ trên Web Dashboard.
+\end{itemize}
 
 \subsection{Lựa chọn phần cứng}
 Lập bảng danh mục vật tư, bảng chân kết nối
