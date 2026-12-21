@@ -103,11 +103,6 @@ Hệ thống được kiểm thử theo ba mức độ tăng dần gồm kiểm 
   Cả gửi tuần tự và 2 luồng song song đều chỉ tạo 1 phiên trong \texttt{parking\_\allowbreak session}; request trùng bị từ chối HTTP \texttt{409}, không phát sinh bản ghi \texttt{IN} thừa trong \texttt{parking\_\allowbreak history}. &
   \texttt{PASS} \\ \hline
 
-  \textbf{IT07} &
-  \textbf{Độ trễ đầu-cuối và độ ổn định dài hạn.} Chạy tối thiểu 20 lượt vào/ra và vận hành liên tục 30 phút. Đo độ trễ cập nhật vị trí đỗ, từ quét thẻ đến mở barrier, từ Backend \texttt{200} đến servo, cảnh báo cục bộ và cập nhật Dashboard. &
-  Cập nhật ô đỗ $\le 2$~s; quét thẻ đến mở barrier $\le 5$~s; Backend \texttt{200} đến servo $\le 500$~ms;  Dashboard $\le 5$~s; suốt 30 phút không treo, không reset, PSRAM ổn định, không lệch trạng thái. &
-  Đạt 20/20 lượt vào/ra, chạy 30 phút không treo/reset; độ trễ đo được: ô đỗ ${\sim}0{,}8$~s, mở barrier ${\sim}2{,}6$~s, Backend $\rightarrow$ servo ${\sim}120$~ms, cảnh báo ${\sim}0{,}3$~s, Dashboard ${\sim}1{,}1$~s. &
-  \texttt{PASS} \\ \hline
 \end{longtable}
 
 \begin{longtable}{|>{\centering\arraybackslash}p{1.2cm}|>{\raggedright\arraybackslash}p{4.6cm}|>{\raggedright\arraybackslash}p{4.0cm}|>{\raggedright\arraybackslash}p{2.7cm}|>{\centering\arraybackslash}p{1.3cm}|}
@@ -153,11 +148,6 @@ Hệ thống được kiểm thử theo ba mức độ tăng dần gồm kiểm 
   Giữ thẻ 5~s hoặc quẹt 3 lần trong $<2$~s chỉ phát 1 sự kiện \texttt{CardTapped}; xe ra sai biển trả \texttt{403 LICENSE\_\allowbreak PLATE\_\allowbreak NOT\_\allowbreak MATCH}, barrier đóng và phiên cũ của \texttt{CARD01} vẫn giữ nguyên. &
   \texttt{PASS} \\ \hline
 
-  \textbf{AT06} &
-  \textbf{Nhiễu cảm biến quanh ngưỡng và lỏng dây phần cứng.} (1) Rung vật cản quanh mốc 15--16{,}5~cm trước HC-SR04 trong 10~s; (2) Rút tạm dây \texttt{ECHO} HC-SR04, SPI RC522 trong 5~s rồi cắm lại khi mạch đang chạy. &
-  (1) Không nhấp nháy trạng thái và không spam HTTP (trung vị 3 mẫu + hysteresis 1{,}5~cm + debounce 400~ms); (2) ESP32 không treo, ghi nhận lỗi (\texttt{NoResponse}, \texttt{HardwareFault}); cắm lại dây thì RC522 (sau 5 lỗi) tự \texttt{reinit()} phục hồi. &
-  Rung vật cản quanh 15--16{,}5~cm trong 10~s không gây nhấp nháy hay gửi HTTP rác; rút dây \texttt{ECHO}/SPI rồi cắm lại, ESP32 không treo và RC522 tự \texttt{reinit()} phục hồi bình thường. &
-  \texttt{PASS} \\ \hline
 \end{longtable}
 \endgroup
 
