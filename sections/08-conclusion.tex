@@ -3,7 +3,24 @@
 \label{sec:conclusion}
 
 \subsection{Kết luận}
-% TODO: Tổng kết dự án.
+
+Trong khuôn khổ đồ án học phần IoT và Ứng dụng, nhóm đã thiết kế, xây dựng và kiểm thử thành công mô hình hệ thống \textbf{Bãi đỗ xe thông minh} theo kiến trúc ba tầng khép kín từ thiết bị biên đến máy chủ xử lý và giao diện giám sát trực tuyến. Cụ thể, các kết quả chính đạt được bao gồm:
+
+\begin{itemize}
+  \item \textbf{Phần cứng và firmware thiết bị biên:} Hoàn thiện mô hình phần cứng trên nền vi điều khiển ESP32-S3 N16R8 tích hợp 2 đầu đọc thẻ RFID RC522, 1 camera OV7670, 3 cảm biến siêu âm HC-SR04, 1 động cơ Servo SG90 và 1 còi Active Buzzer. Xây dựng bộ thư viện driver độc lập cùng firmware đa tác vụ FreeRTOS hai nhân có cơ chế chống nhiễu cảm biến, chống quẹt đúp thẻ, tự phục hồi kết nối Wi-Fi và đồng bộ bù trạng thái ô đỗ.
+  \item \textbf{Máy chủ xử lý, thị giác máy tính và cơ sở dữ liệu:} Xây dựng Backend bằng FastAPI kết nối MySQL (đóng gói qua Docker Compose), tích hợp chuỗi nhận diện biển số Việt Nam bằng YOLOv8 và PaddleOCR, hỗ trợ đầy đủ quy trình kiểm soát vào/ra hai lớp, ràng buộc toàn vẹn dữ liệu và đẩy sự kiện thời gian thực qua WebSocket.
+  \item \textbf{Giao diện giám sát và kiểm chứng toàn hệ thống:} Hoàn thiện Web Dashboard \texttt{Parkly} (React + TypeScript) với 4 màn hình chức năng hỗ trợ duyệt xe vào, theo dõi trạng thái từng ô đỗ, quản lý xe trong bãi và tra cứu lịch sử. Hệ thống vượt qua 100\% kịch bản kiểm thử ở cả ba mức độ (thành phần, tích hợp và điều kiện bất lợi) với độ trễ thực tế đáp ứng tốt toàn bộ chỉ tiêu đề ra.
+\end{itemize}
+
+Thông qua quá trình thực hiện đồ án, nhóm không chỉ áp dụng kiến thức về hệ thống nhúng, giao thức mạng, cơ sở dữ liệu và thị giác máy tính vào một bài toán thực tiễn, mà còn tích lũy được kinh nghiệm quan trọng trong việc xử lý xung đột tài nguyên phần cứng (bus SPI, bộ định thời LEDC, cấp nguồn servo), lọc nhiễu cảm biến và thiết kế hệ thống IoT có khả năng chịu lỗi ngoài môi trường thực địa.
 
 \subsection{Hướng phát triển}
-% TODO: Các cải tiến và hướng mở rộng trong tương lai.
+
+Để khắc phục những hạn chế đã phân tích ở Mục~\ref{sec:evaluation} và đưa hệ thống tiến gần hơn tới khả năng triển khai thực tế tại các tòa nhà hoặc khuôn viên trường học, nhóm đề xuất bốn hướng cải tiến trọng tâm trong tương lai:
+
+\begin{itemize}
+  \item \textbf{Nâng cấp phần cứng và mở rộng quy mô bãi đỗ:} Thay thế camera OV7670 bằng cảm biến độ phân giải cao hơn (như OV2640/ESP32-CAM hoặc camera IP hỗ trợ hồng ngoại và chống ngược sáng WDR) kết hợp đèn LED trợ sáng để nhận diện ổn định cả ban đêm. Tách riêng hai làn cổng vào/ra với hai thanh chắn độc lập, lắp đặt cảm biến đầy đủ cho toàn bộ 16 vị trí (\texttt{A1}--\texttt{D4}) thông qua kiến trúc nhiều nút cảm biến phân tán (giao tiếp qua MQTT hoặc RS-485), đồng thời bổ sung bảng LED/LCD hiển thị số chỗ trống trực tiếp tại cổng.
+  \item \textbf{Tăng cường bảo mật và quản trị hệ thống:} Mã hóa toàn bộ lưu lượng truyền thông giữa thiết bị biên, máy chủ và giao diện bằng HTTPS/TLS và WSS; bổ sung cơ chế xác thực thiết bị (API Key hoặc chứng chỉ khách hàng), đăng nhập phân quyền quản trị (JWT/RBAC) trên Web Dashboard và lưu trữ ảnh đối soát vào/ra có kiểm soát truy cập nhằm phục vụ tra cứu hậu kiểm.
+  \item \textbf{Tối ưu hiệu năng nhận diện và nâng cao khả năng tự phục hồi:} Tối ưu mô hình YOLOv8 và PaddleOCR bằng ONNX Runtime hoặc tăng tốc GPU kết hợp hàng đợi tác vụ bất đồng bộ để đáp ứng đồng thời nhiều làn xe. Bổ sung cơ chế đồng bộ lại biến đếm chỗ trống \texttt{count} từ cơ sở dữ liệu khi ESP32-S3 khởi động lại, cũng như hỗ trợ chế độ duyệt tự động khi độ tin cậy OCR vượt ngưỡng cao nhằm giảm sự phụ thuộc hoàn toàn vào thao tác thủ công của nhân viên.
+  \item \textbf{Hoàn thiện tính năng nghiệp vụ cho người dùng cuối:} Tích hợp mô-đun tính phí gửi xe tự động theo thời gian đỗ và thanh toán không dùng tiền mặt qua mã QR; phát triển ứng dụng di động cho người gửi xe cho phép xem bản đồ chỗ trống theo thời gian thực, đặt chỗ trước và nhận thông báo xe vào/ra; đồng thời mở rộng trang thống kê báo cáo lưu lượng và doanh thu theo ngày, tuần, tháng trên Web Dashboard.
+\end{itemize}

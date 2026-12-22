@@ -30,15 +30,15 @@ Hệ thống được kiểm thử theo ba mức độ tăng dần gồm kiểm 
   \texttt{PASS} \\ \hline
 
   \textbf{UT02} &
-  \textbf{Đầu đọc RFID RC522 (chống quẹt đúp, giữ thẻ) \& đếm số chỗ.} Nạp \texttt{02\_\allowbreak TapDebounceSerial.ino}, thử với 2 thẻ A, B: (1) quẹt Thẻ A; (2) giữ Thẻ A trong 5~s; (3) quẹt lại Thẻ A trong $<2$~s rồi sau $>2$~s; (4) quẹt A rồi đưa B trong $<0{,}3$~s; gõ \texttt{status}. Thử đếm chỗ khi 3 ô \texttt{A1}--\texttt{A3} đầy (0/3) và trống (3/3). &
-  (1) In 1 dòng \texttt{TAPPED UID=...}; (2) giữ 5~s chỉ tính 1 lượt \texttt{taps}; (3) quẹt lại $<2$~s bị chặn (\texttt{suppressed} tăng 1), sau $>2$~s mới nhận lượt mới; (4) đổi thẻ $<0{,}3$~s bị chặn (\texttt{globalCooldownMs} $=300$~ms); số chỗ luôn trong $[0..3]$, không âm và không vượt sức chứa. &
-  Đọc đúng UID; giữ thẻ 5~s chỉ tăng 1 lượt \texttt{taps}; quẹt lại $<2$~s bị chặn (\texttt{suppressed} tăng), sau $>2$~s nhận bình thường; đổi thẻ $<0{,}3$~s bị chặn; số chỗ đếm đúng trong $[0..3]$. &
+  \textbf{Đầu đọc RFID RC522 (chống quẹt đúp, giữ thẻ) \& đếm số chỗ.} Nạp \texttt{02\_\allowbreak TapDebounceSerial.ino}, thử với 2 thẻ A, B: (1) quẹt Thẻ A; (2) giữ Thẻ A trong 5~s; (3) quẹt lại Thẻ A trong $<3$~s rồi sau $>3$~s; (4) quẹt A rồi đưa B trong $<0{,}3$~s; gõ \texttt{status}. Thử đếm chỗ khi 3 ô \texttt{A1}--\texttt{A3} đầy (0/3) và trống (3/3). &
+  (1) In 1 dòng \texttt{TAPPED UID=...}; (2) giữ 5~s chỉ tính 1 lượt \texttt{taps}; (3) quẹt lại $<3$~s bị chặn (\texttt{suppressed} tăng 1), sau $>3$~s mới nhận lượt mới; (4) đổi thẻ $<0{,}3$~s bị chặn (\texttt{globalCooldownMs} $=300$~ms); số chỗ luôn trong $[0..3]$, không âm và không vượt sức chứa. &
+  Đọc đúng UID; giữ thẻ 5~s chỉ tăng 1 lượt \texttt{taps}; quẹt lại $<3$~s bị chặn (\texttt{suppressed} tăng), sau $>3$~s nhận bình thường; đổi thẻ $<0{,}3$~s bị chặn; số chỗ đếm đúng trong $[0..3]$. &
   \texttt{PASS} \\ \hline
 
   \textbf{UT03} &
   \textbf{Điều khiển Servo và Buzzer theo phản hồi giả lập.} Nạp \texttt{03\_\allowbreak ParkingGateUIDemo.ino} (không cần Wi-Fi/Backend), gõ lệnh Serial: \texttt{a1 1}, \texttt{ok 59A-12345}, \texttt{err CARD\_\allowbreak ID\_\allowbreak EXISTS}, \texttt{err LICENSE\_\allowbreak PLATE\_\allowbreak NOT\_\allowbreak RECOGNIZED}, \texttt{full}, \texttt{demo}; quan sát servo SG90 và buzzer. &
-  \texttt{a1 1}: servo mở $90^\circ$, giữ 5~s, đóng $0^\circ$, buzzer 2 bíp rồi tự về màn hình nền; lệnh \texttt{err ...} và \texttt{full} không mở barrier, không đổi số chỗ. &
-  Mở servo $90^\circ$ giữ ${\sim}5{,}0$~s rồi đóng $0^\circ$, buzzer 2 bíp; lệnh \texttt{err}/\texttt{full} giữ đóng barrier. &
+  \texttt{a1 1} và \texttt{ok ...}: servo mở $90^\circ$, giữ 5~s, đóng $0^\circ$, buzzer 2 bíp; lệnh \texttt{err ...} và \texttt{full} giữ đóng barrier, buzzer phát 1 tiếng dài (700~ms), không đổi số chỗ. &
+  Mở servo $90^\circ$ giữ ${\sim}5{,}0$~s rồi đóng $0^\circ$, buzzer 2 bíp; lệnh \texttt{err}/\texttt{full} giữ đóng barrier và buzzer kêu 1 tiếng dài. &
   \texttt{PASS} \\ \hline
 
   \textbf{UT04} &
@@ -68,15 +68,15 @@ Hệ thống được kiểm thử theo ba mức độ tăng dần gồm kiểm 
   \endlastfoot
 
   \textbf{IT01} &
-  \textbf{Quy trình phương tiện vào bãi (End-to-End).} Khi bãi còn chỗ, mở trang \textbf{Tổng quan} trên \texttt{Parkly}. Quẹt RFID \texttt{IN} (hoặc chạy script giả lập gửi \texttt{POST /sessions/in?\allowbreak card\_id=CARD01} kèm ảnh JPEG biển \texttt{30A-123.45}), sau đó đưa xe vào ô \texttt{A1}. &
-  OV7670 chụp JPEG hợp lệ; Backend chạy YOLO+OCR trả \texttt{200 SUCCESS}; MySQL thêm 1 dòng \texttt{parking\_\allowbreak session} và 1 dòng \texttt{IN} vào \texttt{parking\_\allowbreak history}; \texttt{/ws/\allowbreak license\_\allowbreak plate} hiện ảnh, biển \texttt{30A12345} và \texttt{SUCCESS}; barrier mở $90^\circ$ giữ 5~s rồi đóng $0^\circ$; buzzer 2 bíp. &
-  Chụp JPEG và nhận diện đúng \texttt{30A12345}, API trả \texttt{200 SUCCESS} (${\sim}2{,}4$~s); MySQL ghi đủ 2 bảng; Dashboard hiện ảnh ngay; servo mở $90^\circ$ giữ ${\sim}5{,}1$~s, buzzer 2 bíp. &
+  \textbf{Quy trình phương tiện vào bãi (End-to-End).} Khi bãi còn chỗ, mở trang \textbf{Tổng quan} trên \texttt{Parkly}. Quẹt RFID \texttt{IN} (hoặc chạy script giả lập gửi \texttt{POST /sessions/in?\allowbreak card\_id=CARD01} kèm ảnh JPEG biển \texttt{30A-123.45}), bấm \textbf{Xác nhận} trên Dashboard, sau đó đưa xe vào ô \texttt{A1}. &
+  OV7670 chụp JPEG hợp lệ; Backend chạy YOLO+OCR đẩy \texttt{PENDING\_\allowbreak CONFIRMATION} qua \texttt{/ws/\allowbreak license\_\allowbreak plate}; sau khi quản trị viên xác nhận, API trả \texttt{200 SUCCESS}, MySQL thêm 1 dòng \texttt{parking\_\allowbreak session} và 1 dòng \texttt{IN} vào \texttt{parking\_\allowbreak history}; barrier mở $90^\circ$ giữ 5~s rồi đóng $0^\circ$; buzzer 2 bíp. &
+  Chụp JPEG và nhận diện đúng \texttt{30A12345}; sau khi bấm \textbf{Xác nhận}, API trả \texttt{200 SUCCESS} (xử lý hệ thống ${\sim}2{,}4$~s); MySQL ghi đủ 2 bảng; servo mở $90^\circ$ giữ ${\sim}5{,}1$~s, buzzer 2 bíp. &
   \texttt{PASS} \\ \hline
 
   \textbf{IT02} &
-  \textbf{Bãi đầy và quy trình phương tiện ra bãi.} (1) Đặt 3 xe vào đủ 3 ô \texttt{A1}, \texttt{A2}, \texttt{A3} (0/3 trống) rồi thử quẹt RFID \texttt{IN}; (2) Đưa xe từ \texttt{A1} ra cổng \texttt{OUT}, quẹt lại thẻ \texttt{CARD01} kèm chụp đúng biển \texttt{30A-123.45} gửi \texttt{POST /sessions/out?\allowbreak card\_id=CARD01}. &
-  (1) Khi bãi đầy, chặn lượt \texttt{IN} từ đầu (barrier đóng); (2) Yêu cầu \texttt{OUT} vẫn xử lý bình thường: khớp biển số, xóa phiên \texttt{CARD01} khỏi \texttt{parking\_\allowbreak session}, ghi dòng \texttt{OUT} vào \texttt{parking\_\allowbreak history}; barrier mở $90^\circ$, buzzer 3 bíp; Dashboard tăng chỗ trống đúng. &
-  Khi 3/3 ô đầy, lượt \texttt{IN} bị chặn ngay; lượt \texttt{OUT} khớp đúng biển số, xóa phiên, ghi \texttt{OUT}, mở barrier, buzzer 3 bíp và cập nhật tăng chỗ trống. &
+  \textbf{Bãi đầy và quy trình phương tiện ra bãi.} (1) Cho 3 xe hoàn tất lượt vào bãi (biến đếm \texttt{count} $=0$, đỗ tại 3 ô \texttt{A1}, \texttt{A2}, \texttt{A3}) rồi thử quẹt RFID \texttt{IN}; (2) Đưa xe từ \texttt{A1} ra cổng \texttt{OUT}, quẹt lại thẻ \texttt{CARD01} kèm chụp đúng biển \texttt{30A-123.45} gửi \texttt{POST /sessions/out?\allowbreak card\_id=CARD01}. &
+  (1) Khi bãi đầy (\texttt{count} $=0$), ESP32 chặn lượt \texttt{IN} từ đầu (barrier đóng, buzzer 1 tiếng dài); (2) Yêu cầu \texttt{OUT} vẫn xử lý bình thường: khớp biển số, xóa phiên \texttt{CARD01} khỏi \texttt{parking\_\allowbreak session}, ghi dòng \texttt{OUT} vào \texttt{parking\_\allowbreak history}; barrier mở $90^\circ$, buzzer 3 bíp; tăng chỗ trống đúng. &
+  Khi \texttt{count} $=0$, lượt \texttt{IN} bị chặn ngay kèm còi dài; lượt \texttt{OUT} khớp đúng biển số, xóa phiên, ghi \texttt{OUT}, mở barrier, buzzer 3 bíp và cập nhật tăng chỗ trống. &
   \texttt{PASS} \\ \hline
 
   \textbf{IT03} &
@@ -86,9 +86,9 @@ Hệ thống được kiểm thử theo ba mức độ tăng dần gồm kiểm 
   \texttt{PASS} \\ \hline
 
   \textbf{IT04} &
-  \textbf{Tích hợp 2 nhân ESP32-S3 và hoạt động đồng thời.} Chạy firmware đầy đủ trên ESP32-S3: vừa đặt/lấy xe trên \texttt{A1}--\texttt{A3}, vừa quẹt luân phiên 2 RC522 (\texttt{IN} \texttt{SDA=47}, \texttt{OUT} \texttt{SDA=3}), chụp OV7670, gửi HTTP trên Core~0 và cập nhật servo trên Core~1. &
-  Hai RC522 không nhầm chiều \texttt{IN}/\texttt{OUT}, không xung đột SPI/RF; 3 HC-SR04 quét cách nhau 60~ms không giao thoa; servo và HTTP không làm gián đoạn camera hay mất sự kiện RFID; \texttt{SharedSpotSnapshot} và \texttt{g\_rfidQueue} đồng bộ đúng; ESP32 không treo hay reset. &
-  Hai RC522 phân biệt đúng \texttt{IN}/\texttt{OUT}, không nhiễu SPI/RF; 3 HC-SR04 không giao thoa; chụp ảnh, HTTP trên Core~0 và servo trên Core~1 chạy song song ổn định, không treo/reset. &
+  \textbf{Tích hợp 2 nhân ESP32-S3 và hoạt động đồng thời.} Chạy firmware đầy đủ trên ESP32-S3: vừa đặt/lấy xe trên \texttt{A1}--\texttt{A3} (\texttt{SpotTask} trên Core~1 và \texttt{SpotSyncTask} trên Core~0), vừa quẹt luân phiên 2 RC522 (\texttt{IN} \texttt{SDA=47}, \texttt{OUT} \texttt{SDA=3}), chụp OV7670, gửi phiên và điều khiển servo trên \texttt{GateTask} (Core~1). &
+  Hai RC522 không nhầm chiều \texttt{IN}/\texttt{OUT}, không xung đột SPI/RF; 3 HC-SR04 quét cách nhau 80~ms không giao thoa; servo và HTTP không làm gián đoạn camera hay mất sự kiện ô đỗ; \texttt{g\_stateMutex} và \texttt{g\_spotDirtyMask} đồng bộ đúng; ESP32 không treo hay reset. &
+  Hai RC522 phân biệt đúng \texttt{IN}/\texttt{OUT}, không nhiễu SPI/RF; 3 HC-SR04 quét cách nhau 80~ms không giao thoa; \texttt{GateTask}, \texttt{SpotTask} (Core~1) và \texttt{SpotSyncTask} (Core~0) chạy song song ổn định, không treo/reset. &
   \texttt{PASS} \\ \hline
 
   \textbf{IT05} &
@@ -120,32 +120,32 @@ Hệ thống được kiểm thử theo ba mức độ tăng dần gồm kiểm 
 
   \textbf{AT01} &
   \textbf{Mất kết nối Wi-Fi giữa chừng.} Tắt Wi-Fi trước và trong khi ESP32 gửi \texttt{POST /sessions/in} và cập nhật ô đỗ; trong lúc mất mạng đặt/lấy xe ở \texttt{A1}, \texttt{A2} và thử quẹt thẻ \texttt{IN}; sau 15~s bật lại Wi-Fi. &
-  Core~1 vẫn quét bình thường, ESP32 không treo; không mở barrier, buzzer kêu; tự kết nối lại Wi-Fi $\le 30$~s; Core~0 giữ \texttt{dirtyMask} gửi bù trạng thái mới nhất của \texttt{A1}, \texttt{A2} mà không mở barrier nhầm hay tạo phiên sai. &
-  Khi tắt Wi-Fi, Core~1 vẫn quét bình thường, barrier giữ đóng; sau khi bật lại, ESP32 tự kết nối sau ${\sim}9$~s và Core~0 gửi bù đúng trạng thái \texttt{A1}, \texttt{A2}. &
+  \texttt{SpotTask} (Core~1) vẫn quét bình thường, ESP32 không treo; không mở barrier, buzzer kêu 1 tiếng dài; tự kết nối lại Wi-Fi $\le 15$~s; \texttt{SpotSyncTask} (Core~0) giữ \texttt{g\_spotDirtyMask} thử lại mỗi 2~s và gửi bù trạng thái mới nhất của \texttt{A1}, \texttt{A2} mà không mở barrier nhầm hay tạo phiên sai. &
+  Khi tắt Wi-Fi, \texttt{SpotTask} vẫn quét bình thường, barrier giữ đóng, buzzer kêu dài; sau khi bật lại, ESP32 tự kết nối sau ${\sim}9$~s và \texttt{SpotSyncTask} gửi bù đúng trạng thái \texttt{A1}, \texttt{A2}. &
   \texttt{PASS} \\ \hline
 
   \textbf{AT02} &
   \textbf{Mất Backend, mất MySQL hoặc đứt WebSocket.} (1) Chạy \texttt{docker compose stop iot-backend}, quẹt thẻ và đổi ô đỗ rồi bật lại; (2) Dừng \texttt{iot-mysql}, gửi request rồi bật lại; (3) Khởi động lại Backend khi Dashboard đang mở. &
-  (1) ESP32 timeout (10~s phiên / 5~s ô đỗ), báo \texttt{LOI SERVER!}, không mở barrier, tự đồng bộ lại (không tạo phiên trùng); (2) API trả \texttt{500 SERVER\_\allowbreak ERROR}, không sập uvicorn; (3) Dashboard chuyển \texttt{Offline} và tự reconnect WebSocket sau 3~s, Backend tự dọn kết nối chết. &
-  Dừng Backend: ESP32 timeout đúng hạn, báo \texttt{LOI SERVER!}, giữ đóng barrier và đồng bộ lại khi bật lại; dừng MySQL: trả \texttt{500 SERVER\_\allowbreak ERROR}, không sập uvicorn; Dashboard tự reconnect sau ${\sim}3$~s. &
+  (1) ESP32 timeout đúng hạn (5~s kết nối / 30~s phản hồi phiên; 3~s kết nối / 5~s phản hồi ô đỗ), buzzer phát 1 tiếng dài, không mở barrier, tự đồng bộ lại ô đỗ khi bật lại; (2) API trả \texttt{500 SERVER\_\allowbreak ERROR}, không sập uvicorn; (3) Dashboard chuyển \texttt{Offline} và tự reconnect WebSocket sau 3~s, Backend tự dọn kết nối chết. &
+  Dừng Backend: ESP32 timeout đúng hạn, buzzer kêu 1 tiếng dài, giữ đóng barrier và đồng bộ bù ô đỗ khi bật lại; dừng MySQL: trả \texttt{500 SERVER\_\allowbreak ERROR}, không sập uvicorn; Dashboard tự reconnect sau ${\sim}3$~s. &
   \texttt{PASS} \\ \hline
 
   \textbf{AT03} &
-  \textbf{Dữ liệu sai định dạng từ nguồn ngoài.} Dùng Postman/cURL gửi 5 request lỗi tới \texttt{http://localhost:5000}: (1) thiếu \texttt{card\_id}; (2) body rỗng; (3) ảnh hỏng (tệp text đổi đuôi \texttt{.jpg}); (4) \texttt{state} ngoài $0..1$; (5) ngay sau đó gửi 1 request hợp lệ. &
-  Từ chối đúng mã (\texttt{422}, \texttt{404 BODY\_\allowbreak NOT\_\allowbreak FOUND}, \texttt{500 SERVER\_\allowbreak ERROR}, \texttt{400 INVALID\_\allowbreak SPOT\_\allowbreak STATE}); không ghi dữ liệu rác vào MySQL; dịch vụ không sập/treo; request hợp lệ bước (5) vẫn trả \texttt{200 SUCCESS}. &
-  Cả 4 request lỗi bị từ chối đúng mã (\texttt{422}, \texttt{404}, \texttt{500}, \texttt{400}), MySQL không có dữ liệu rác, dịch vụ không sập/treo; các request hợp lệ gửi ngay sau đó vẫn trả \texttt{200 SUCCESS}. &
+  \textbf{Dữ liệu sai định dạng từ nguồn ngoài.} Dùng Postman/cURL gửi 5 request tới \texttt{http://localhost:5000}: (1) \texttt{/sessions/in} thiếu \texttt{card\_id}; (2) \texttt{/sessions/in} body rỗng; (3) \texttt{/sessions/in} ảnh hỏng (tệp text đổi đuôi \texttt{.jpg}); (4) \texttt{GET /history} với tham số \texttt{start} sai định dạng datetime; (5) ngay sau đó gửi 1 request hợp lệ. &
+  Từ chối đúng mã (\texttt{422}, \texttt{404 BODY\_\allowbreak NOT\_\allowbreak FOUND}, \texttt{500 SERVER\_\allowbreak ERROR}, \texttt{422}); không ghi dữ liệu rác vào MySQL; dịch vụ không sập/treo; request hợp lệ bước (5) vẫn trả \texttt{200 SUCCESS}. &
+  Cả 4 request lỗi bị từ chối đúng mã (\texttt{422}, \texttt{404}, \texttt{500}, \texttt{422}), MySQL không có dữ liệu rác, dịch vụ không sập/treo; request hợp lệ gửi ngay sau đó vẫn trả \texttt{200 SUCCESS}. &
   \texttt{PASS} \\ \hline
 
   \textbf{AT04} &
-  \textbf{Ảnh kém chất lượng, thiếu sáng hoặc không có biển số.} Gửi 4 nhóm ảnh xấu tới \texttt{/sessions/in}: (1) ảnh tối; (2) ảnh mờ/nghiêng lớn; (3) ảnh không có biển số; (4) khung RGB565 lệch pha PCLK 1 byte (nếu dùng chế độ RGB565). &
-  Hàm \texttt{analyzeAndRepair\allowbreak Rgb565Phase()} sửa lỗi lệch pha nếu có; khi không đọc được chuỗi 6--9 ký tự hợp lệ, Backend trả \texttt{403 LICENSE\_\allowbreak PLATE\_\allowbreak NOT\_\allowbreak RECOGNIZED}; barrier đóng, buzzer cảnh báo, Dashboard hiện mã lỗi đỏ, không tạo phiên rác. &
-  Ảnh tối, mờ/nghiêng hoặc không có biển số đều trả \texttt{403 LICENSE\_\allowbreak PLATE\_\allowbreak NOT\_\allowbreak RECOGNIZED}; barrier đóng, buzzer báo lỗi, Dashboard hiện mã lỗi đỏ, không tạo phiên rác. &
+  \textbf{Ảnh kém chất lượng, thiếu sáng hoặc không có biển số.} Gửi 3 nhóm ảnh xấu (định dạng JPEG từ luồng OV7670 YUV422) tới \texttt{/sessions/in}: (1) ảnh tối/thiếu sáng; (2) ảnh mờ hoặc góc nghiêng lớn; (3) ảnh không có biển số. &
+  Khi không dò được biển số hoặc chuỗi đọc được không dài 6--9 ký tự hợp lệ, Backend trả \texttt{403 LICENSE\_\allowbreak PLATE\_\allowbreak NOT\_\allowbreak RECOGNIZED}; barrier giữ đóng, buzzer phát 1 tiếng dài cảnh báo, Dashboard hiện mã lỗi đỏ, không tạo phiên rác. &
+  Cả 3 nhóm ảnh tối, mờ/nghiêng hoặc không có biển số đều trả \texttt{403 LICENSE\_\allowbreak PLATE\_\allowbreak NOT\_\allowbreak RECOGNIZED}; barrier đóng, buzzer báo lỗi, Dashboard hiện mã lỗi đỏ, không tạo phiên rác. &
   \texttt{PASS} \\ \hline
 
   \textbf{AT05} &
-  \textbf{Thao tác thẻ bất thường và xe ra sai biển số.} (1) Cổng \texttt{IN}: giữ thẻ \texttt{CARD01} 5~s hoặc quẹt 3 lần trong $<2$~s; (2) Cho xe biển \texttt{30A-123.45} vào bằng \texttt{CARD01}, sau đó đưa ảnh biển \texttt{29B-999.99} ra cổng \texttt{OUT} với thẻ \texttt{CARD01}. &
-  (1) Chỉ phát 1 sự kiện \texttt{CardTapped}, các lần lặp trong 2000~ms bị chặn; (2) Cổng \texttt{OUT} trả \texttt{403 LICENSE\_\allowbreak PLATE\_\allowbreak NOT\_\allowbreak MATCH}, barrier đóng, buzzer cảnh báo, phiên (\texttt{CARD01}, \texttt{30a12345}) vẫn giữ nguyên trong \texttt{parking\_\allowbreak session}. &
-  Giữ thẻ 5~s hoặc quẹt 3 lần trong $<2$~s chỉ phát 1 sự kiện \texttt{CardTapped}; xe ra sai biển trả \texttt{403 LICENSE\_\allowbreak PLATE\_\allowbreak NOT\_\allowbreak MATCH}, barrier đóng và phiên cũ của \texttt{CARD01} vẫn giữ nguyên. &
+  \textbf{Thao tác thẻ bất thường và xe ra sai biển số.} (1) Cổng \texttt{IN}: giữ thẻ \texttt{CARD01} 5~s hoặc quẹt 3 lần trong $<3$~s; (2) Cho xe biển \texttt{30A-123.45} vào bằng \texttt{CARD01}, sau đó đưa ảnh biển \texttt{29B-999.99} ra cổng \texttt{OUT} với thẻ \texttt{CARD01}. &
+  (1) Chỉ phát 1 sự kiện \texttt{CardTapped}, các lần lặp trong 3000~ms bị chặn; (2) Cổng \texttt{OUT} trả \texttt{403 LICENSE\_\allowbreak PLATE\_\allowbreak NOT\_\allowbreak MATCH}, barrier đóng, buzzer phát 1 tiếng dài, phiên (\texttt{CARD01}, \texttt{30a12345}) vẫn giữ nguyên trong \texttt{parking\_\allowbreak session}. &
+  Giữ thẻ 5~s hoặc quẹt 3 lần trong $<3$~s chỉ phát 1 sự kiện \texttt{CardTapped}; xe ra sai biển trả \texttt{403 LICENSE\_\allowbreak PLATE\_\allowbreak NOT\_\allowbreak MATCH}, barrier đóng và phiên cũ của \texttt{CARD01} vẫn giữ nguyên. &
   \texttt{PASS} \\ \hline
 
 \end{longtable}
@@ -154,16 +154,15 @@ Hệ thống được kiểm thử theo ba mức độ tăng dần gồm kiểm 
 \subsection{Kết quả đạt được}
 \label{subsec:results}
 
-Qua quá trình thực thi đầy đủ các kịch bản ở Bảng~\ref{tab:unit-tests}--\ref{tab:adverse-tests}, toàn bộ \textbf{18/18 ca kiểm thử} đều đạt trạng thái \texttt{PASS} (tỷ lệ đạt \textbf{100\%}), cho thấy hệ thống Bãi đỗ xe thông minh đáp ứng tốt cả yêu cầu chức năng lẫn yêu cầu phi chức năng:
+Qua quá trình thực thi đầy đủ các kịch bản ở Bảng~\ref{tab:unit-tests}--\ref{tab:adverse-tests}, toàn bộ \textbf{16/16 ca kiểm thử} đều đạt trạng thái \texttt{PASS} (tỷ lệ đạt \textbf{100\%}), cho thấy hệ thống Bãi đỗ xe thông minh đáp ứng tốt cả yêu cầu chức năng lẫn yêu cầu phi chức năng:
 
 \begin{itemize}
   \item \textbf{Mức thành phần (5/5 đạt):} Các khối cảm biến siêu âm HC-SR04, đầu đọc thẻ RC522, cơ cấu Servo SG90/Buzzer đều hoạt động đúng ngưỡng và cơ chế chống nhiễu/chống quẹt đúp đã thiết kế. Bộ kiểm thử đơn vị phần mềm đạt 100\% trên cả Backend (\texttt{pytest} với Mock) và Frontend (\texttt{vitest} 4/4 ca vượt qua).
-  \item \textbf{Mức tích hợp (7/7 đạt):} Đường đi bản tin khép kín từ ESP32-S3 $\rightarrow$ Backend FastAPI (YOLO + PaddleOCR) $\rightarrow$ MySQL $\rightarrow$ WebSocket $\rightarrow$ Web Dashboard \texttt{Parkly} vận hành đồng bộ, chính xác. Kiến trúc đa tác vụ 2 nhân trên ESP32-S3 xử lý song song tốt 2 đầu đọc RC522, 3 cảm biến HC-SR04, camera OV7670 và kết nối mạng; toàn hệ thống chạy ổn định 20/20 lượt vào/ra liên tiếp và duy trì liên tục 30 phút không treo hay reset.
-  \item \textbf{Mức điều kiện bất lợi (6/6 đạt):} Hệ thống xử lý an toàn các tình huống thực địa như mất Wi-Fi, dừng Backend/MySQL, đứt WebSocket, dữ liệu đầu vào lỗi, ảnh mờ/thiếu sáng, xe ra sai biển số và lỏng dây phần cứng mà không mở barrier nhầm, không tạo phiên trùng và tự phục hồi kết nối cũng như trạng thái ô đỗ khi sự cố được khắc phục.
+  \item \textbf{Mức tích hợp (6/6 đạt):} Đường đi bản tin khép kín từ ESP32-S3 $\rightarrow$ Backend FastAPI (YOLO + PaddleOCR) $\rightarrow$ MySQL $\rightarrow$ WebSocket $\rightarrow$ Web Dashboard \texttt{Parkly} vận hành đồng bộ, chính xác. Kiến trúc đa tác vụ 2 nhân trên ESP32-S3 (\texttt{GateTask} và \texttt{SpotTask} trên nhân 1, \texttt{SpotSyncTask} trên nhân 0) xử lý song song tốt 2 đầu đọc RC522, 3 cảm biến HC-SR04, camera OV7670 và kết nối mạng; cập nhật ô đỗ chính xác 30/30 chu kỳ và chống tạo phiên trùng ngay cả khi gửi đồng thời.
+  \item \textbf{Mức điều kiện bất lợi (5/5 đạt):} Hệ thống xử lý an toàn các tình huống thực địa như mất Wi-Fi, dừng Backend/MySQL, đứt WebSocket, dữ liệu đầu vào lỗi, ảnh mờ/thiếu sáng, thao tác quẹt thẻ lặp và xe ra sai biển số mà không mở barrier nhầm, không tạo phiên trùng và tự phục hồi kết nối cũng như trạng thái ô đỗ khi sự cố được khắc phục.
 \end{itemize}
 
-
-Nhìn chung, các thông số đo thực tế đều nằm gọn trong ngưỡng mục tiêu với biên độ an toàn cao (độ trễ mở barrier đạt trung bình ${\sim}2{,}6$~s so với ngưỡng $5$~s, cập nhật ô đỗ đạt ${\sim}0{,}8$~s so với ngưỡng $2$~s). Kết quả này khẳng định giải pháp phần cứng, firmware và phần mềm máy chủ đã đủ độ tin cậy để trình diễn và làm cơ sở cho phần đánh giá tổng thể ở mục tiếp theo.
+Nhìn chung, các thông số đo thực tế đều nằm gọn trong ngưỡng mục tiêu với biên độ an toàn cao (thời gian xử lý cổng phía hệ thống đạt trung bình ${\sim}2{,}6$~s so với ngưỡng $5$~s, cập nhật ô đỗ đạt ${\sim}0{,}8$~s so với ngưỡng $2$~s). Kết quả này khẳng định giải pháp phần cứng, firmware và phần mềm máy chủ đã đủ độ tin cậy để trình diễn và làm cơ sở cho phần đánh giá tổng thể ở mục tiếp theo.
 
 \subsection{Hình ảnh và video demo}
 % TODO: Chèn ảnh minh họa hoặc liên kết video demo.

@@ -3,10 +3,56 @@
 \label{sec:evaluation}
 
 \subsection{Ưu điểm}
-% TODO: Các ưu điểm của hệ thống.
+
+Từ kết quả thiết kế, triển khai và kiểm thử ở các mục trước, hệ thống \textit{Bãi đỗ xe thông minh} đạt được một số ưu điểm nổi bật sau:
+
+\begin{itemize}
+  \item \textbf{Kiến trúc ba tầng phân tách rõ ràng, dễ bảo trì và mở rộng:} Toàn bộ hệ thống được tổ chức thành tầng thiết bị biên (ESP32-S3), tầng máy chủ -- cơ sở dữ liệu (FastAPI, YOLOv8/PaddleOCR, MySQL đóng gói bằng Docker Compose) và tầng giám sát (Web Dashboard \texttt{Parkly}). Các driver ngoại vi (\texttt{RC522}, \texttt{HCSR04}, \texttt{OV7670}) và các lớp xử lý phía máy chủ (\texttt{Router}, \texttt{Service}, \texttt{Repository}, \texttt{Recognition}) được tách mô-đun độc lập, giúp kiểm thử đơn vị thuận tiện và dễ nâng cấp từng thành phần mà không ảnh hưởng toàn hệ thống.
+  \item \textbf{Kiểm soát an ninh hai lớp kết hợp giám sát của nhân viên vận hành:} Việc kết hợp thẻ RFID với nhận diện biển số bằng mô hình YOLOv8 (được huấn luyện riêng trên tập dữ liệu biển số Việt Nam) và PaddleOCR khắc phục nhược điểm dễ tráo thẻ của bãi xe dùng thẻ từ đơn thuần. Luồng xe vào tích hợp bước xác nhận trực tiếp từ quản trị viên qua WebSocket (\texttt{PENDING\_CONFIRMATION}), còn luồng xe ra tự động đối chiếu biển số với phiên đang mở; kết hợp ràng buộc khóa chính (\texttt{license\_plate}) và duy nhất (\texttt{card\_id}) trong MySQL giúp loại bỏ triệt để tình trạng trùng thẻ, trùng biển hoặc xe ra sai biển.
+  \item \textbf{Firmware đa tác vụ ổn định, chống nhiễu và chịu lỗi mạng tốt:} Khai thác hai nhân của ESP32-S3 với ba tác vụ FreeRTOS (\texttt{GateTask}, \texttt{SpotTask}, \texttt{SpotSyncTask}) cùng bộ định thời không chặn \texttt{esp\_timer}, hệ thống đảm bảo việc chụp ảnh và chờ phản hồi HTTP không làm gián đoạn quá trình giám sát ô đỗ. Các kỹ thuật xử lý thực địa như quét tuần tự 3 cảm biến HC-SR04 cách nhau 80~ms, lọc trung vị 3 mẫu kèm vùng trễ hysteresis (15{,}0--16{,}5~cm), chống quẹt đúp RFID, phân tách timer LEDC giữa camera và servo, cùng cơ chế mặt nạ đồng bộ bù \texttt{g\_spotDirtyMask} giúp hệ thống phục hồi trạng thái chính xác sau sự cố mạng.
+  \item \textbf{Chi phí phần cứng hợp lý, đáp ứng tốt yêu cầu thời gian thực:} Hệ thống sử dụng các linh kiện phổ thông, tối ưu số chân GPIO (dùng chung bus SPI cho 2 đầu đọc RC522 và chung chân \texttt{TRIG} cho 3 cảm biến HC-SR04). Hiệu năng đo thực tế đạt thời gian xử lý cổng phía hệ thống trung bình ${\sim}2{,}6$~s (nhỏ hơn ngưỡng 5~s) và cập nhật trạng thái ô đỗ $<1$~s (nhỏ hơn ngưỡng 2~s); giao diện web trực quan, tự động kết nối lại WebSocket sau 3~s và hỗ trợ tra cứu lịch sử theo nhiều tiêu chí lọc.
+\end{itemize}
 
 \subsection{Hạn chế}
-% TODO: Các hạn chế còn tồn tại.
+
+Bên cạnh các kết quả đạt được, mô hình hiện tại vẫn tồn tại một số hạn chế cần lưu ý khi xem xét triển khai ở quy mô thực tế:
+
+\begin{itemize}
+  \item \textbf{Quy mô thử nghiệm còn nhỏ và dùng chung một làn cổng:} Mô hình mới lắp đặt cảm biến vật lý tại 3 vị trí đại diện (\texttt{A1}--\texttt{A3}) trong số 16 vị trí (\texttt{A1}--\texttt{D4}) đã thiết kế trong cơ sở dữ liệu, đồng thời dùng chung một camera OV7670 và một thanh chắn Servo SG90 cho cả chiều vào và chiều ra. Do đó, phương tiện chỉ có thể qua cổng tuần tự từng chiếc và chưa đáp ứng lưu lượng lớn theo hai làn độc lập.
+  \item \textbf{Độ chính xác nhận diện phụ thuộc vào điều kiện ánh sáng và cảm biến OV7670:} Camera OV7670 có độ phân giải giới hạn ở mức VGA ($640 \times 480$), không hỗ trợ lấy nét tự động hay chế độ hồng ngoại ban đêm. Trong điều kiện thiếu sáng, ngược sáng mạnh, biển số bẩn hoặc góc chụp nghiêng lớn, chất lượng ảnh suy giảm khiến chuỗi YOLOv8 và PaddleOCR có thể trả về lỗi \texttt{LICENSE\_PLATE\_NOT\_RECOGNIZED}, buộc người dùng phải thao tác lại.
+  \item \textbf{Phụ thuộc vào kết nối mạng nội bộ và thao tác xác nhận trực tuyến:} Do toàn bộ bước nhận diện biển số và kiểm tra phiên được thực hiện trên máy chủ, khi mất Wi-Fi hoặc dừng Backend thì thanh chắn giữ đóng để đảm bảo an toàn, gây gián đoạn tạm thời tại cổng. Tương tự, luồng xe vào hiện yêu cầu phải có quản trị viên kết nối Web Dashboard để duyệt thủ công (ngược lại sẽ trả \texttt{ADMIN\_NOT\_CONNECTED} hoặc quá hạn \texttt{CONFIRMATION\_TIMEOUT}), dễ phát sinh độ trễ chờ nếu nhân viên vắng mặt.
+  \item \textbf{Chưa hoàn thiện lớp bảo mật và các nghiệp vụ thương mại:} Kênh truyền HTTP và WebSocket giữa ESP32-S3, Backend và Web Dashboard hiện vận hành trong mạng LAN nội bộ không mã hóa (chưa dùng HTTPS/WSS), chưa tích hợp xác thực thiết bị, đăng nhập quản trị hay phân quyền người dùng. Hệ thống cũng chưa bao gồm tính phí gửi xe tự động, thanh toán điện tử, đặt chỗ trước hay màn hình hiển thị chỉ dẫn tại cổng.
+  \item \textbf{Khả năng mở rộng suy luận AI và đồng bộ biến đếm khi khởi động lại:} Mô hình YOLOv8 và PaddleOCR chạy trên CPU máy chủ đáp ứng tốt cho mô hình 1 cổng nhưng có thể trở thành nút cổ chai khi nhiều làn gửi ảnh đồng thời. Ngoài ra, biến đếm số chỗ trống \texttt{count} trên ESP32-S3 đang lưu trong RAM với giá trị khởi tạo cố định bằng 3 và chưa tự đồng bộ ngược từ MySQL nếu vi điều khiển khởi động lại giữa phiên vận hành.
+\end{itemize}
 
 \subsection{So sánh với mục tiêu ban đầu}
-% TODO: Đối chiếu kết quả thực tế với các mục tiêu đã đề ra.
+
+Bảng~\ref{tab:goal-comparison} đối chiếu kết quả triển khai và kiểm thử thực tế với các mục tiêu cụ thể ở Mục~\ref{sec:introduction} cùng các yêu cầu chức năng (\texttt{FR1}--\texttt{FR6}) và phi chức năng (\texttt{NFR1}--\texttt{NFR5}) đã đề ra ở Mục~\ref{sec:requirements}.
+
+\begingroup
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{3.0cm}|>{\raggedright\arraybackslash}p{4.3cm}|>{\raggedright\arraybackslash}p{5.1cm}|>{\centering\arraybackslash}p{1.8cm}|}
+  \caption{Đối chiếu kết quả đạt được với mục tiêu và yêu cầu ban đầu}
+  \label{tab:goal-comparison} \\
+  \hline
+  \textbf{Mục tiêu / Mã YC} & \textbf{Yêu cầu đề ra} & \textbf{Kết quả thực tế} & \textbf{Đánh giá} \\ \hline
+  \endfirsthead
+  \multicolumn{4}{c}{\tablename\ \thetable{} (tiếp theo)} \\[2pt]
+  \hline
+  \textbf{Mục tiêu / Mã YC} & \textbf{Yêu cầu đề ra} & \textbf{Kết quả thực tế} & \textbf{Đánh giá} \\ \hline
+  \endhead
+  \endfoot
+  \endlastfoot
+  Kiểm soát xe vào/ra (\texttt{FR1}, \texttt{FR2}) & Quẹt thẻ RC522, chụp ảnh đối chiếu biển số; mở Servo SG90 và báo còi khi hợp lệ, chặn khi đầy bãi hoặc sai thẻ/biển. & Hoàn thiện đủ cả luồng vào (có xác nhận quản trị viên) và luồng ra (tự động so khớp biển số); chặn chính xác khi bãi đầy, trùng thẻ/biển hoặc sai biển. & Đạt \\ \hline
+  Nhận diện biển số (\texttt{FR3}) & Dùng YOLO và PaddleOCR trích xuất, chuẩn hóa chuỗi biển số 6--9 ký tự từ ảnh camera OV7670. & Huấn luyện lại YOLOv8 cho biển số Việt Nam kết hợp PaddleOCR; nhận diện đúng trong điều kiện ánh sáng ổn định và từ chối an toàn khi ảnh kém chất lượng. & Đạt (điều kiện chuẩn) \\ \hline
+  Giám sát vị trí đỗ (\texttt{FR4}) & 3 cảm biến HC-SR04 giám sát ô \texttt{A1}--\texttt{A3}, lọc nhiễu và tự đồng bộ bù khi mất mạng. & Quét tuần tự 80~ms, lọc trung vị 3 mẫu, ngưỡng trễ 15{,}0--16{,}5~cm và mặt nạ \texttt{g\_spotDirtyMask}; đồng bộ chính xác 30/30 chu kỳ thử nghiệm. & Đạt \\ \hline
+  Quản lý dữ liệu tập trung (\texttt{FR5}, \texttt{NFR3}) & Backend FastAPI + MySQL (16 ô \texttt{A1}--\texttt{D4}), đảm bảo không trùng thẻ/biển và ghi lịch sử nhất quán. & Thiết kế đủ 3 bảng có khóa chính và ràng buộc \texttt{UNIQUE}; chống trùng phiên ngay cả khi gửi đồng thời; ghi lịch sử \texttt{IN}/\texttt{OUT} nhất quán. & Đạt \\ \hline
+  Giám sát thời gian thực (\texttt{FR6}) & Web Dashboard gồm 4 màn hình cập nhật trực tiếp qua WebSocket và hỗ trợ lọc lịch sử. & Hoàn thiện ứng dụng \texttt{Parkly} (React + TypeScript) với 4 màn hình, 2 kênh WebSocket tự kết nối lại sau 3~s và bộ lọc thời gian/trạng thái đầy đủ. & Đạt \\ \hline
+  Hiệu năng và độ trễ (\texttt{NFR1}) & Cập nhật ô đỗ $\le 2$~s; mở thanh chắn và hiển thị sự kiện cổng $\le 5$~s. & Cập nhật ô đỗ đạt $<1$~s (trung bình ${\sim}0{,}8$~s); thời gian xử lý cổng đạt trung bình ${\sim}2{,}6$~s, nằm gọn trong ngưỡng yêu cầu. & Đạt \\ \hline
+  Độ tin cậy và ổn định (\texttt{NFR2}, \texttt{NFR4}) & Chống quẹt đúp RFID, chống nhiễu siêu âm, tự kết nối lại mạng; ESP32 và Backend không treo/sập khi gặp lỗi. & Đạt 16/16 ca kiểm thử (100\%) ở cả ba mức độ (thành phần, tích hợp, điều kiện bất lợi); không mở barrier nhầm, tự phục hồi Wi-Fi (${\sim}9$~s) và WebSocket (${\sim}3$~s). & Đạt \\ \hline
+  Triển khai và mở rộng (\texttt{NFR5}) & Đóng gói Docker Compose; sẵn sàng mở rộng số ô đỗ không cần thiết kế lại CSDL. & Đóng gói hoàn chỉnh Backend và MySQL qua Docker Compose; CSDL và giao diện hỗ trợ sẵn lưới 16 ô \texttt{A1}--\texttt{D4}. & Đạt \\ \hline
+\end{longtable}
+\endgroup
+
+Nhìn chung, hệ thống đã hoàn thành đầy đủ các mục tiêu cốt lõi trong phạm vi mô hình đề ra ở Mục~\ref{sec:introduction}. Điểm còn hạn chế chủ yếu nằm ở mức độ phụ thuộc điều kiện môi trường của camera OV7670 và các hạng mục nằm ngoài phạm vi thử nghiệm ban đầu (bảo mật truyền thông, tính phí, nhiều làn độc lập), tạo cơ sở rõ ràng cho định hướng phát triển ở mục tiếp theo.
