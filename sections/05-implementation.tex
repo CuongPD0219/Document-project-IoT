@@ -7,115 +7,154 @@
 \renewcommand{\lstlistingname}{Đoạn mã}
 
 \subsubsection{Môi trường phát triển và cấu trúc chương trình}
-Firmware được viết bằng C++ trên Arduino IDE cho vi điều khiển ESP32-S3 N16R8. Khi biên dịch, nhóm chọn bo mạch \texttt{ESP32S3 Dev Module}, bộ nhớ Flash 16~MB và bật PSRAM ở chế độ OPI. PSRAM là bắt buộc vì bộ đệm ảnh VGA không đặt vừa trong RAM nội.
+Firmware được viết bằng C++ trên Arduino IDE 2.x, dùng gói board \texttt{esp32} của Espressif. Khi biên dịch, nhóm chọn bo mạch \texttt{ESP32S3 Dev Module}, bộ nhớ Flash 16~MB, bật PSRAM ở chế độ OPI và chọn sơ đồ phân vùng \texttt{16M Flash (3MB APP/9.9MB FATFS)}, vì chương trình sau biên dịch lớn hơn 1,25~MB. PSRAM là bắt buộc vì bộ đệm ảnh VGA không đặt vừa trong RAM nội. Ngoài các thư viện driver của nhóm, firmware dùng thêm thư viện ArduinoJson để đọc phản hồi của Backend.
 
-Mã nguồn gồm một chương trình chính và ba thư viện driver. Mỗi driver che đi phần giao tiếp mức thấp, nhờ đó chương trình chính chỉ làm việc với sự kiện quẹt thẻ, trạng thái ô đỗ và ảnh JPEG:
+Mã nguồn gồm ba thư viện driver và chương trình chính \texttt{smart\_parking}. Mỗi driver che đi phần giao tiếp mức thấp với một loại ngoại vi:
 \begin{itemize}
-    \item \textbf{RC522}: quản lý hai đầu đọc thẻ dùng chung bus SPI, trả về mã thẻ và cổng tương ứng.
+    \item \textbf{RC522}: quản lý hai đầu đọc thẻ dùng chung bus SPI và sinh sự kiện quẹt thẻ.
     \item \textbf{HCSR04}: đo khoảng cách của ba cảm biến siêu âm và suy ra trạng thái từng ô đỗ.
     \item \textbf{OV7670}: cấu hình camera, chụp ảnh và mã hóa JPEG, dựa trên thư viện \texttt{esp\_camera}.
 \end{itemize}
 
-Khi khởi động, firmware lần lượt khởi tạo các mutex, Buzzer, camera, Servo, đầu đọc RFID và cảm biến ô đỗ. Camera được khởi tạo trước Servo để giữ riêng bộ định thời tạo xung nhịp 10~MHz, còn Servo dùng một bộ định thời khác. Sau đó firmware kết nối Wi-Fi, đồng bộ thời gian qua NTP và tạo các tác vụ xử lý. Một tiếng bíp ngắn báo quá trình khởi động đã hoàn tất.
+Chương trình chính được chia thành các module theo chức năng như Bảng~\ref{tab:firmware-modules}. Toàn bộ chân GPIO, địa chỉ Backend, thời gian chờ và cấu hình tác vụ được gom vào \texttt{Config.h}, nên khi đổi chân hay đổi máy chủ chỉ cần sửa một file.
+
+\begin{table}[H]
+    \centering
+    \caption{Các module của chương trình chính}
+    \label{tab:firmware-modules}
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabularx}{\textwidth}{|l|X|}
+        \hline
+        \textbf{Module} & \textbf{Chức năng} \\
+        \hline
+        \texttt{Config.h} & Chân GPIO, thông số Wi-Fi và Backend, thời gian chờ, cấu hình tác vụ \\
+        \hline
+        \texttt{SharedState} & Hàng đợi của hai cổng, các mutex và biến số chỗ trống \\
+        \hline
+        \texttt{GateTask} & Khởi tạo đầu đọc RFID, tác vụ đọc thẻ và hai tác vụ xử lý cổng vào/ra \\
+        \hline
+        \texttt{SpotTask} & Khởi tạo cảm biến, quét ô đỗ và gửi lại các trạng thái gửi lỗi \\
+        \hline
+        \texttt{CameraModule} & Khởi tạo camera và chụp ảnh JPEG \\
+        \hline
+        \texttt{NetworkApi} & Kết nối Wi-Fi và gửi các yêu cầu HTTP lên Backend \\
+        \hline
+        \texttt{FeedbackModule} & Điều khiển Buzzer và LED báo trạng thái \\
+        \hline
+        \texttt{ServoModule} & Điều khiển thanh chắn \\
+        \hline
+        \texttt{Logger.h} & Ghi log qua cổng Serial, an toàn khi nhiều tác vụ cùng ghi \\
+        \hline
+    \end{tabularx}
+\end{table}
+
+Khi khởi động, hàm \texttt{setup()} lần lượt khởi tạo bộ ghi log, các hàng đợi và mutex, Buzzer và LED, cảm biến ô đỗ, đầu đọc RFID, camera, Servo, rồi kết nối Wi-Fi (chờ tối đa 10~giây). Sau đó chương trình tạo bốn tác vụ FreeRTOS và phát một tiếng bíp báo sẵn sàng. Hàm \texttt{loop()} tự xóa chính nó, vì mọi công việc đã được giao cho các tác vụ.
 
 \subsubsection{Driver cho các ngoại vi}
-\paragraph{Đầu đọc thẻ RC522.} Hai đầu đọc được kiểm tra luân phiên, mỗi lần cách nhau 25~ms. Hướng xe được xác định theo đầu đọc nhận được thẻ: đầu đọc có chân SS ở GPIO~47 là cổng vào, ở GPIO~3 là cổng ra. Để một lần quẹt không tạo ra nhiều yêu cầu, driver bỏ qua thẻ vừa đọc trong 3~giây. Driver cũng kiểm tra đầu đọc định kỳ mỗi 3~giây và tự khởi tạo lại khi phát hiện lỗi.
+\paragraph{Đầu đọc thẻ RC522.} Hai đầu đọc được kiểm tra luân phiên, mỗi lần cách nhau 25~ms. Khi khởi tạo, firmware kéo cả hai chân SS lên mức cao, phát một xung reset chung trên chân RST rồi mới mở bus SPI (4~MHz) một lần cho cả hai đầu đọc, để hai module không cùng đẩy dữ liệu lên đường MISO. Do hai module đặt gần nhau, driver chỉ bật ăng-ten của đầu đọc đang được kiểm tra nhằm tránh nhiễu lẫn nhau. Thẻ vừa đọc được bỏ qua trong 2~giây và hai lần đọc bất kỳ cách nhau ít nhất 300~ms, nhờ đó một lần quẹt không tạo ra nhiều yêu cầu. Driver cũng kiểm tra đầu đọc mỗi 3~giây và tự khởi tạo lại khi phát hiện lỗi.
 
-\paragraph{Cảm biến HC-SR04.} Ba cảm biến dùng chung chân TRIG nhưng được đo tuần tự, cách nhau 80~ms, để hạn chế nhiễu chéo. Khoảng cách $d$ được tính từ độ rộng xung phản hồi $t$ và vận tốc âm thanh $v$ ở nhiệt độ $T$ (mặc định 25\,$^\circ$C):
+\paragraph{Cảm biến HC-SR04.} Ba cảm biến dùng chung chân TRIG nhưng được đo tuần tự, cách nhau 60~ms, để hạn chế nhiễu chéo. Khoảng cách $d$ được tính từ độ rộng xung phản hồi $t$ và vận tốc âm thanh $v$ ở nhiệt độ $T$ (mặc định 25\,$^\circ$C):
 \[
     d = \frac{v \cdot t}{2}, \qquad v = 331{,}3 + 0{,}606\,T \ \text{(m/s)}.
 \]
 Kết quả đo được lọc trung vị trên 3 mẫu. Ô đỗ được coi là có xe khi khoảng cách không quá 15~cm và chỉ trở lại trạng thái trống khi khoảng cách vượt 16,5~cm. Trạng thái mới phải lặp lại ít nhất 3 lần đo và kéo dài tối thiểu 400~ms mới được ghi nhận, nhờ đó trạng thái không dao động khi xe đang di chuyển.
 
-\paragraph{Camera OV7670.} Camera được cấu hình qua SCCB và truyền ảnh qua giao tiếp song song DVP. Ảnh có độ phân giải VGA ($640 \times 480$), định dạng YUV422, được lưu trong PSRAM rồi mã hóa JPEG với chất lượng 90 trước khi gửi. Nếu camera chưa sẵn sàng tại thời điểm chụp, firmware khởi tạo lại camera trước khi báo lỗi.
+\paragraph{Camera OV7670.} Camera được cấu hình qua SCCB và truyền ảnh qua giao tiếp song song DVP. Ảnh có độ phân giải VGA ($640 \times 480$), định dạng YUV422, được lưu trong PSRAM rồi mã hóa JPEG với chất lượng 90. Hai cổng dùng chung một camera nên mỗi lần chụp phải giữ mutex \texttt{cameraMutex}; mutex được nhả ngay sau khi chụp xong, trước khi gửi ảnh.
 
 \subsubsection{Tổ chức đa tác vụ}
-Việc gửi ảnh và chờ Backend có thể kéo dài nhiều giây. Nếu xử lý tuần tự, hệ thống sẽ ngừng theo dõi ô đỗ trong thời gian này. Vì vậy firmware được chia thành ba tác vụ FreeRTOS như Bảng~\ref{tab:firmware-tasks}.
+Việc gửi ảnh và chờ Backend nhận diện biển số có thể kéo dài nhiều giây. Vì vậy firmware được chia thành bốn tác vụ FreeRTOS như Bảng~\ref{tab:firmware-tasks}. Cả bốn tác vụ chạy trên Core~1, còn Core~0 dành cho ngăn xếp Wi-Fi của ESP32.
 
 \begin{table}[H]
     \centering
     \caption{Các tác vụ FreeRTOS trong firmware}
     \label{tab:firmware-tasks}
     \renewcommand{\arraystretch}{1.25}
-    \begin{tabularx}{\textwidth}{|l|c|c|c|X|}
+    \begin{tabularx}{\textwidth}{|l|c|c|X|}
         \hline
-        \textbf{Tác vụ} & \textbf{Nhân} & \textbf{Ưu tiên} & \textbf{Stack} & \textbf{Nhiệm vụ} \\
+        \textbf{Tác vụ} & \textbf{Ưu tiên} & \textbf{Stack} & \textbf{Nhiệm vụ} \\
         \hline
-        \texttt{GateTask} & 1 & 1 & 8192 byte & Đọc thẻ, chụp ảnh, gửi phiên vào/ra, điều khiển Buzzer và Servo \\
+        \texttt{rfidScanTask} & 2 & 4096 byte & Đọc hai đầu đọc thẻ, chuyển sự kiện tới hàng đợi của cổng tương ứng \\
         \hline
-        \texttt{SpotTask} & 1 & 2 & 4096 byte & Đo cảm biến và cập nhật trạng thái ô đỗ \\
+        \texttt{gateInTask} & 1 & 16384 byte & Xử lý xe vào: chụp ảnh, kiểm tra chỗ trống, gửi phiên vào \\
         \hline
-        \texttt{SpotSyncTask} & 0 & 1 & 6144 byte & Gửi trạng thái ô đỗ thay đổi lên Backend \\
+        \texttt{gateOutTask} & 1 & 16384 byte & Xử lý xe ra: chụp ảnh, gửi phiên ra \\
+        \hline
+        \texttt{spotTask} & 1 & 8192 byte & Đo cảm biến, gửi trạng thái ô đỗ và gửi lại khi lỗi \\
         \hline
     \end{tabularx}
 \end{table}
 
-\texttt{SpotTask} có mức ưu tiên cao hơn \texttt{GateTask} trên cùng nhân, nên việc đo cảm biến vẫn tiếp diễn trong lúc cổng đang chờ phản hồi. Dữ liệu dùng chung giữa các tác vụ, gồm trạng thái ô đỗ và số chỗ trống, được bảo vệ bằng mutex. Mutex chỉ được giữ trong lúc đọc hoặc ghi biến, không giữ trong khi gửi yêu cầu HTTP.
+\texttt{rfidScanTask} có mức ưu tiên cao nhất để không bỏ lỡ lượt quẹt thẻ. Tác vụ này không tự xử lý thẻ mà chỉ đưa sự kiện vào hàng đợi \texttt{gateInQueue} hoặc \texttt{gateOutQueue} (mỗi hàng đợi chứa tối đa 4 sự kiện), như Đoạn mã~\ref{lst:firmware-rfid}. Mỗi cổng có một tác vụ riêng chờ trên hàng đợi của mình, nên khi một cổng đang chờ Backend, cổng còn lại và việc đo cảm biến vẫn tiếp tục hoạt động.
+
+\begin{lstlisting}[language=C++,caption={Phân phối sự kiện quẹt thẻ tới hai cổng (rút gọn)},label={lst:firmware-rfid}]
+void rfidScanTask(void* pvParameters) {
+  while (true) {
+    s_rfidManager.update();               // poll both readers in turn
+    RC522CardEvent ev;
+    while (s_rfidManager.pollEvent(ev)) {
+      if (ev.type != RC522EventType::CardTapped) continue;
+      if (strcmp(ev.readerId, "IN") == 0) {
+        xQueueSend(gateInQueue, &ev, 0);   // drop if queue is full
+      } else if (strcmp(ev.readerId, "OUT") == 0) {
+        xQueueSend(gateOutQueue, &ev, 0);
+      }
+    }
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+}
+\end{lstlisting}
+
+Số chỗ trống \texttt{emptySlots} được bảo vệ bằng mutex \texttt{slotMutex}. Biến này được khởi tạo bằng 3 và chỉ thay đổi khi một phiên vào hoặc ra thành công. Giá trị này tách biệt với số ô trống do cảm biến đo được, vì xe đã qua cổng có thể chưa đỗ vào ô.
 
 \subsubsection{Xử lý xe vào và xe ra}
-\autoref{fig:firmware-gate-flow} trình bày luồng xử lý của \texttt{GateTask} khi có thẻ được quẹt. Hai cổng dùng chung một luồng, chỉ khác ở bước kiểm tra chỗ trống, đường dẫn API và cách cập nhật số chỗ. Cấu trúc bản tin gửi đi đã được mô tả ở mục~\ref{sec:protocol}.
-
-Đoạn mã~\ref{lst:firmware-gate} là phần xử lý chính, đã lược bỏ các lệnh ghi log. Thanh chắn chỉ mở khi hàm \texttt{captureAndSendInternal} trả về \texttt{true}, tức là Backend trả về HTTP~200 kèm mã \texttt{SUCCESS}. Mọi trường hợp khác, gồm lỗi camera, mất Wi-Fi, quá thời gian chờ hoặc bị Backend từ chối, đều giữ thanh chắn đóng.
-
-Số chỗ trống \texttt{count} được khởi tạo bằng 3 và chỉ thay đổi khi một phiên vào hoặc ra thành công. Giá trị này tách biệt với số ô trống do cảm biến đo được, vì xe đã qua cổng có thể chưa đỗ vào ô.
+\autoref{fig:firmware-gate-flow} trình bày luồng xử lý của hai tác vụ cổng. Hai cổng dùng chung một luồng, chỉ khác ở bước kiểm tra chỗ trống (chỉ có ở cổng vào), đường dẫn API và cách cập nhật số chỗ. Cấu trúc bản tin gửi đi đã được mô tả ở mục~\ref{sec:protocol}.
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=0.72\textwidth]{images/firmware-gate-flow.png}
+    \includegraphics[width=0.6\textwidth]{images/firmware-gate-flow.png}
     \caption{Lưu đồ xử lý khi quẹt thẻ tại cổng}
     \label{fig:firmware-gate-flow}
 \end{figure}
 
-\begin{lstlisting}[language=C++,caption={Xử lý yêu cầu tại cổng (rút gọn)},label={lst:firmware-gate}]
-if (dir == GateDirection::In && curCount <= 0) {
-  buzzerPlayPattern(BuzzerPattern::RejectedOrError);
-  return;                       // full: do not send a request
-}
-buzzerPlayPattern(BuzzerPattern::TriggerAck);
+Đoạn mã~\ref{lst:firmware-gate} là phần xử lý chính của cổng vào, đã lược bỏ các lệnh ghi log. Bước kiểm tra chỗ trống và bước gửi yêu cầu nằm trong cùng một vùng khóa \texttt{slotMutex}, nên hai lượt vào liên tiếp không thể cùng nhận chỗ trống cuối cùng. Thanh chắn chỉ mở khi Backend trả về mã HTTP 2xx. Các trường hợp còn lại, gồm ảnh lỗi, hết chỗ, mất Wi-Fi, quá thời gian chờ hoặc bị Backend từ chối, đều giữ thanh chắn đóng.
 
-const bool ok = captureAndSendInternal(cardId, dir, source);
-if (ok) {
-  xSemaphoreTake(g_stateMutex, portMAX_DELAY);
-  if (dir == GateDirection::In) {
-    if (count > 0) count--;
-  } else {
-    if (count < NUM_SPOTS) count++;
+\begin{lstlisting}[language=C++,caption={Xử lý xe vào trong \texttt{gateInTask} (rút gọn)},label={lst:firmware-gate}]
+if (xQueueReceive(gateInQueue, &ev, portMAX_DELAY) == pdTRUE) {
+  playFeedback(FeedbackPattern::CardTapped);
+  OV7670Image img;
+  if (!capturePhoto(img)) {
+    playFeedback(FeedbackPattern::Fail);       // invalid image
+  } else if (xSemaphoreTake(slotMutex, portMAX_DELAY) == pdTRUE) {
+    if (emptySlots > 0) {
+      BackendResponse res;
+      bool ok = postBackendServer(GateAction::In, ev.uid.hex,
+                                  img.data, img.len, res);
+      if (ok && res.status >= 200 && res.status < 300) {
+        --emptySlots;
+        playFeedback(FeedbackPattern::Success);
+        openGateBarrier("XE VAO");
+      } else {
+        playFeedback(FeedbackPattern::Fail);   // network or backend error
+      }
+    } else {
+      playFeedback(FeedbackPattern::Fail);     // parking lot is full
+    }
+    xSemaphoreGive(slotMutex);
   }
-  xSemaphoreGive(g_stateMutex);
-
-  buzzerPlayPattern(dir == GateDirection::In
-                        ? BuzzerPattern::EntrySuccess
-                        : BuzzerPattern::ExitSuccess);
-  servoOpenGate("SUCCESS");
-} else {
-  buzzerPlayPattern(BuzzerPattern::RejectedOrError);
 }
 \end{lstlisting}
+
+Tác vụ cổng ra có cấu trúc tương tự nhưng không kiểm tra chỗ trống. Sau khi Backend trả về thành công, tác vụ tăng \texttt{emptySlots} thêm 1 (không vượt quá 3) rồi mở thanh chắn.
 
 \subsubsection{Đồng bộ trạng thái ô đỗ}
-Mỗi ô đỗ ứng với một bit trong biến \texttt{g\_spotDirtyMask}. Khi trạng thái ô thay đổi, \texttt{SpotTask} đặt bit tương ứng, còn \texttt{SpotSyncTask} gửi trạng thái mới lên Backend rồi xóa bit. Như Đoạn mã~\ref{lst:firmware-sync}, bit chỉ được xóa khi trạng thái hiện tại vẫn trùng với trạng thái vừa gửi. Nhờ vậy, thay đổi xảy ra trong lúc đang gửi không bị bỏ sót.
+\texttt{spotTask} lặp lại sau mỗi 5~ms. Khi một ô đổi trạng thái, tác vụ gửi ngay yêu cầu \texttt{/spots/\{id\}/in} hoặc \texttt{/spots/\{id\}/out} lên Backend. Nếu gửi lỗi, mã ô được đưa vào một danh sách chờ (không trùng lặp). Cứ sau 5~giây, tác vụ gửi lại trạng thái hiện tại của các ô trong danh sách và xóa ô nào đã gửi thành công. Vì luôn gửi trạng thái mới nhất thay vì trạng thái cũ lúc lỗi, Backend không nhận phải dữ liệu đã lỗi thời sau khi mạng được khôi phục.
 
-\begin{lstlisting}[language=C++,caption={Gửi trạng thái ô đỗ đã thay đổi (rút gọn)},label={lst:firmware-sync}]
-if (postSpotStateToBackend(SPOT_MAPS[i].id, snapshotStates[i])) {
-  xSemaphoreTake(g_stateMutex, portMAX_DELAY);
-  if (g_spotStates[i] == snapshotStates[i]) {
-    g_spotDirtyMask &= ~bit;    // state unchanged: mark as synced
-  }
-  xSemaphoreGive(g_stateMutex);
-} else {
-  anyFailed = true;             // keep the bit, retry after 2 s
-  break;
-}
-\end{lstlisting}
-
-Nếu gửi thất bại hoặc mất Wi-Fi, bit được giữ nguyên và firmware thử lại sau 2~giây.
-
-\subsubsection{Điều khiển Buzzer và thanh chắn}
-Buzzer và Servo được điều khiển bằng bộ định thời \texttt{esp\_timer} thay vì hàm \texttt{delay}, nên không làm dừng các công việc khác. Người dùng nhận biết kết quả qua số tiếng bíp trong Bảng~\ref{tab:buzzer-patterns}.
+\subsubsection{Điều khiển Buzzer, LED và thanh chắn}
+Buzzer và LED được mắc song song qua một transistor NPN và cùng được điều khiển từ GPIO~46. Buzzer, LED và Servo đều được điều khiển bằng bộ định thời \texttt{esp\_timer} thay vì hàm \texttt{delay}, nên không làm dừng các tác vụ khác. Người dùng nhận biết kết quả qua số tiếng bíp và số lần LED nháy trong Bảng~\ref{tab:buzzer-patterns}.
 
 \begin{table}[H]
     \centering
-    \caption{Tín hiệu Buzzer theo từng sự kiện}
+    \caption{Tín hiệu Buzzer và LED theo từng sự kiện}
     \label{tab:buzzer-patterns}
     \renewcommand{\arraystretch}{1.25}
     \begin{tabular}{|l|c|c|}
@@ -126,25 +165,19 @@ Buzzer và Servo được điều khiển bằng bộ định thời \texttt{esp
         \hline
         Đã nhận thẻ, đang xử lý & 1 & 120 ms \\
         \hline
-        Xe vào thành công & 2 & 100 ms \\
-        \hline
-        Xe ra thành công & 3 & 100 ms \\
+        Xe vào hoặc xe ra thành công & 2 & 100 ms \\
         \hline
         Hết chỗ, bị từ chối hoặc có lỗi & 1 & 700 ms \\
         \hline
     \end{tabular}
 \end{table}
 
-Servo nhận xung PWM 50~Hz từ bộ LEDC, với góc $0^\circ$ khi đóng và $90^\circ$ khi mở. Sau khi mở, thanh chắn được giữ trong 5~giây rồi tự đóng. Khi Servo đã về vị trí đóng, firmware ngắt xung PWM để giảm rung và giảm dòng tiêu thụ.
+Nếu kết quả có trong lúc tiếng bíp nhận thẻ chưa kết thúc, tín hiệu kết quả được xếp hàng và phát sau tiếng bíp đó 150~ms, để người dùng phân biệt được hai tín hiệu.
 
-\subsubsection{Kiểm tra firmware qua cổng Serial}
-Firmware nhận lệnh qua cổng Serial ở tốc độ 115200~baud, giúp kiểm tra từng khối mà không cần thao tác trên toàn bộ mô hình. Các lệnh chính gồm:
-\begin{itemize}
-    \item \texttt{in}, \texttt{out}: giả lập một lượt xe vào hoặc ra, có thể kèm mã thẻ.
-    \item \texttt{spots}, \texttt{status}: xem trạng thái ô đỗ và trạng thái chung của hệ thống.
-    \item \texttt{servo open}, \texttt{servo close}, \texttt{buzzer test}: kiểm tra cơ cấu chấp hành.
-    \item \texttt{rfid init}, \texttt{init}: khởi tạo lại đầu đọc thẻ và camera.
-\end{itemize}
+Servo nhận xung PWM 50~Hz từ bộ LEDC, với góc $0^\circ$ khi đóng và $90^\circ$ khi mở. Sau khi mở, thanh chắn được giữ trong 5~giây rồi tự đóng; nếu có lượt mở mới trong lúc đang mở, thời gian giữ được tính lại từ đầu. Sau khi Servo về vị trí đóng 700~ms, firmware ngắt xung PWM để giảm rung và giảm dòng tiêu thụ.
+
+\subsubsection{Ghi log phục vụ kiểm thử}
+Firmware ghi log qua cổng Serial ở tốc độ 115200~baud. Mỗi dòng log gồm thời điểm tính từ lúc khởi động, mức độ (lỗi, cảnh báo, thông tin, gỡ lỗi), tên module và nội dung, ví dụ mã thẻ vừa quẹt, kích thước ảnh JPEG, mã HTTP và trường \texttt{code} trong phản hồi của Backend. Log được bảo vệ bằng mutex để các dòng của nhiều tác vụ không bị chen lẫn. Nhờ log, nhóm xác định được lỗi nằm ở bước chụp ảnh, kết nối mạng hay phía Backend khi kiểm thử.
 \endgroup
 
 \subsection{Xây dựng backend}

@@ -50,11 +50,13 @@ Phần cứng của hệ thống được chọn theo hướng chi phí thấp, 
     \hline
     6 & Còi Active Buzzer & 1 & Kích hoạt khi mức cao (Active High) & Báo trạng thái bằng số tiếng bíp mà không cần tạo xung tần số \\
     \hline
+    7 & LED + transistor NPN & 1 & Mắc song song với còi & Báo trạng thái bằng ánh sáng \\
+    \hline
   \end{tabular}
 \end{table}
 
 \paragraph{Lý do chọn vi điều khiển.}
-ESP32-S3 N16R8 được chọn vì tích hợp sẵn Wi-Fi nên không cần module mạng ngoài, và có hai lõi nên có thể tách riêng tác vụ xử lý cổng, quét cảm biến và đồng bộ dữ liệu. Bộ nhớ PSRAM 8 MB là điều kiện cần để camera OV7670 lưu khung ảnh VGA và mã hóa sang JPEG trước khi gửi lên máy chủ.
+ESP32-S3 N16R8 được chọn vì tích hợp sẵn Wi-Fi nên không cần module mạng ngoài, và có hai lõi: một lõi dành cho ngăn xếp Wi-Fi, lõi còn lại chạy các tác vụ đọc thẻ, xử lý cổng và quét cảm biến. Bộ nhớ PSRAM 8 MB là điều kiện cần để camera OV7670 lưu khung ảnh VGA và mã hóa sang JPEG trước khi gửi lên máy chủ.
 
 \paragraph{Kết nối phần cứng.}
 Các chân GPIO được bố trí tránh vùng Flash/PSRAM (GPIO 26--37) mà dòng N16R8 sử dụng nội bộ. Chuẩn giao tiếp, chân kết nối và nguồn cấp của từng module được trình bày trong Bảng~\ref{tab:pinout}. Tất cả các module và nguồn ngoài đều nối chung GND với ESP32-S3.
@@ -95,7 +97,7 @@ Các chân GPIO được bố trí tránh vùng Flash/PSRAM (GPIO 26--37) mà d�
     \hline
     Servo SG90 & PWM, 50 Hz & Tín hiệu PWM & 40 & 5 V ngoài \\
     \hline
-    Active Buzzer & GPIO số & Tín hiệu điều khiển & 46 & Từ GPIO \\
+    Buzzer + LED & GPIO số & Tín hiệu điều khiển & 46 & 5 V, qua NPN \\
     \hline
   \end{tabular}
 \end{table}
@@ -104,7 +106,7 @@ Sơ đồ đấu dây chi tiết của toàn bộ các module được dựng tr
 
 \begin{figure}[H]
   \centering
-  \includegraphics[width=0.84\textwidth]{images/wokwi-wiring.png}
+  \includegraphics[width=0.78\textwidth]{images/wokwi-wiring.png}
   \caption{Sơ đồ đấu dây các module với ESP32-S3}
   \label{fig:wokwi-wiring}
 \end{figure}
@@ -112,8 +114,9 @@ Sơ đồ đấu dây chi tiết của toàn bộ các module được dựng tr
 \paragraph{Một số lưu ý thiết kế.}
 \begin{itemize}
   \item Hai module RC522 dùng chung bus SPI (SCK, MOSI, MISO) và chân RST, chỉ khác nhau chân chọn chip SDA; nhờ đó tiết kiệm số chân GPIO.
-  \item Ba cảm biến HC-SR04 dùng chung một chân TRIG và được quét tuần tự cách nhau 80 ms để tránh nhiễu chéo giữa các tia siêu âm.
+  \item Ba cảm biến HC-SR04 dùng chung một chân TRIG và được quét tuần tự cách nhau 60 ms để tránh nhiễu chéo giữa các tia siêu âm.
   \item Servo cấp nguồn 5 V riêng và nối chung GND với ESP32-S3 để tránh sụt áp, gây reset vi điều khiển khi động cơ khởi động.
+  \item Còi và LED cùng dùng GPIO~46 qua transistor NPN. GPIO~46 là chân strapping của ESP32-S3 nên được giữ ở mức thấp khi khởi động và khi không báo hiệu.
   \item Camera chiếm bộ định thời LEDC\_TIMER\_0 để tạo xung XCLK, vì vậy Servo được cấu hình trên LEDC\_TIMER\_1/CHANNEL\_2 riêng để không ảnh hưởng đến hình ảnh.
 \end{itemize}
 
@@ -137,8 +140,6 @@ ESP32-S3 kết nối mạng nội bộ qua Wi-Fi ở chế độ trạm (station
     Web Dashboard $\rightarrow$ Backend & HTTP (GET) & Truy vấn vị trí đỗ, xe trong bãi và lịch sử vào/ra. \\
     \hline
     Backend $\leftrightarrow$ Web Dashboard & WebSocket & Kết quả nhận diện, yêu cầu và quyết định xác nhận xe vào, trạng thái ô đỗ mới. \\
-    \hline
-    ESP32-S3 $\rightarrow$ máy chủ thời gian & NTP & Đồng bộ giờ hệ thống (UTC+7). \\
     \hline
   \end{tabularx}
 \end{table}
@@ -191,22 +192,22 @@ Backend trả về JSON, trong đó trường \texttt{code} cho biết kết qu�
 {"code": "CARD_ID_EXISTS"}
 \end{lstlisting}
 
-ESP32-S3 chỉ coi yêu cầu là thành công khi đồng thời nhận được HTTP 200 và \texttt{code} bằng \texttt{SUCCESS}. Mọi trường hợp khác đều được xử lý như thất bại và thanh chắn không mở.
+ESP32-S3 coi yêu cầu là thành công khi nhận được mã HTTP 2xx; khi đó Backend trả về \texttt{code} bằng \texttt{SUCCESS}. Mọi trường hợp khác đều được xử lý như thất bại và thanh chắn không mở; giá trị \texttt{code} được ghi vào log để xác định nguyên nhân.
 
 \subsubsection{Luồng gửi phiên xe vào/ra}
 \begin{enumerate}
-  \item Đầu đọc RC522 nhận thẻ; ESP32-S3 xác định chiều vào hoặc ra theo đầu đọc được quẹt. Với cổng vào, nếu bãi đã hết chỗ thì còi báo và không gửi yêu cầu.
+  \item Đầu đọc RC522 nhận thẻ; ESP32-S3 xác định chiều vào hoặc ra theo đầu đọc được quẹt và phát một tiếng bíp ngắn.
   \item Camera OV7670 chụp ảnh và ESP32-S3 mã hóa ảnh sang JPEG.
-  \item ESP32-S3 kiểm tra Wi-Fi, kết nối lại nếu cần (chờ tối đa 15 giây).
-  \item ESP32-S3 gửi ảnh và mã thẻ tới \texttt{/sessions/in} hoặc \texttt{/sessions/out}, sau đó chờ phản hồi.
+  \item Với cổng vào, nếu bãi đã hết chỗ thì còi báo và ESP32-S3 không gửi yêu cầu.
+  \item ESP32-S3 gửi ảnh và mã thẻ tới \texttt{/sessions/in} hoặc \texttt{/sessions/out}, sau đó chờ phản hồi. Nếu Wi-Fi đang mất kết nối, yêu cầu được báo lỗi ngay; thiết bị tự kết nối lại Wi-Fi ở chế độ nền.
   \item Backend nhận diện biển số và kiểm tra điều kiện. Riêng với xe vào, Backend giữ yêu cầu lại cho tới khi quản trị viên xác nhận trên Web Dashboard.
-  \item Nếu thành công, ESP32-S3 cập nhật số chỗ trống, phát tiếng bíp và mở thanh chắn trong 5 giây. Nếu thất bại, còi phát một tiếng dài và thanh chắn giữ nguyên trạng thái đóng.
+  \item Nếu thành công, ESP32-S3 cập nhật số chỗ trống, phát hai tiếng bíp và mở thanh chắn trong 5 giây. Nếu thất bại, còi phát một tiếng dài và thanh chắn giữ nguyên trạng thái đóng.
 \end{enumerate}
 
-Sơ đồ tuần tự phía máy chủ của hai luồng này được thể hiện trong \autoref{fig:car-in-sequence} và \autoref{fig:car-out-sequence}. Ngoài ra, firmware có thể gửi thêm một bản sao của ảnh tới một máy chủ lưu trữ riêng (cổng 8090) để kiểm tra chất lượng ảnh khi thử nghiệm; lỗi ở bước này không ảnh hưởng tới việc gửi ảnh lên Backend.
+Sơ đồ tuần tự phía máy chủ của hai luồng này được thể hiện trong \autoref{fig:car-in-sequence} và \autoref{fig:car-out-sequence}.
 
 \subsubsection{Luồng đồng bộ trạng thái ô đỗ}
-Trạng thái ô đỗ được gửi bởi một tác vụ riêng, độc lập với luồng xử lý tại cổng. Khi cảm biến xác nhận một ô thay đổi trạng thái, ESP32-S3 đánh dấu ô đó là ``chưa đồng bộ'' rồi gửi yêu cầu tương ứng lên Backend. Dấu này chỉ được xóa khi Backend trả về thành công và trạng thái của ô không thay đổi trong lúc gửi. Nhờ đó, khi mất mạng, thiết bị vẫn giữ lại các ô cần cập nhật và gửi trạng thái mới nhất của từng ô khi có kết nối trở lại.
+Trạng thái ô đỗ được gửi bởi một tác vụ riêng, độc lập với các tác vụ xử lý tại cổng. Khi cảm biến xác nhận một ô thay đổi trạng thái, ESP32-S3 gửi ngay yêu cầu tương ứng lên Backend. Nếu gửi lỗi, ô đó được đưa vào danh sách chờ đồng bộ. Định kỳ, thiết bị gửi lại trạng thái hiện tại của các ô trong danh sách và xóa ô nào đã gửi thành công. Nhờ đó, khi mất mạng, thiết bị vẫn giữ lại các ô cần cập nhật và gửi trạng thái mới nhất của từng ô khi có kết nối trở lại.
 
 \subsubsection{Thời gian chờ và xử lý lỗi}
 Thời gian chờ và cách xử lý khi lỗi được đặt khác nhau cho từng loại yêu cầu (Bảng~\ref{tab:timeouts}).
@@ -220,11 +221,9 @@ Thời gian chờ và cách xử lý khi lỗi được đặt khác nhau cho t�
     \hline
     \textbf{Yêu cầu} & \textbf{Kết nối} & \textbf{Phản hồi} & \textbf{Xử lý khi lỗi} \\
     \hline
-    Phiên xe vào/ra & 5 giây & 30 giây & Báo lỗi bằng còi, không mở thanh chắn, không tự gửi lại; người dùng quẹt lại thẻ. \\
+    Phiên xe vào/ra & 5 giây & 20 giây & Báo lỗi bằng còi, không mở thanh chắn, không tự gửi lại; người dùng quẹt lại thẻ. \\
     \hline
-    Trạng thái ô đỗ & 3 giây & 5 giây & Giữ dấu ``chưa đồng bộ'' và tự gửi lại sau 2 giây. \\
-    \hline
-    Bản sao ảnh thử nghiệm & 3 giây & 5 giây & Bỏ qua và tiếp tục gửi lên Backend. \\
+    Trạng thái ô đỗ & 2,5 giây & 3 giây & Đưa ô vào danh sách chờ và tự gửi lại sau 5 giây. \\
     \hline
   \end{tabularx}
 \end{table}
